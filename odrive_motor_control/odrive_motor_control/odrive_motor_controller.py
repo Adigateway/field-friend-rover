@@ -59,8 +59,9 @@ ROS_AVAILABLE = False
 try:
     import rclpy
     from rclpy.node import Node
-    from geometry_msgs.msg import Twist
+    from geometry_msgs.msg import Twist, TransformStamped
     from std_msgs.msg import Bool
+    from nav_msgs.msg import Odometry
     ROS_AVAILABLE = True
 except ImportError:
     pass
@@ -279,7 +280,12 @@ class FieldFriendODriveDriver(Node):
         self._motors_running = False
         self._last_cmd_time  = 0.0
         self._lock           = threading.Lock()
+        self._io_lock        = threading.RLock()  # serialises all ODrive USB access
         self._running        = True
+
+        # Odometry state (odom frame = where the driver was started)
+        self._x = self._y = self._theta = 0.0
+        self._prev_turns = None
 
         # Connect to ODrive
         self.odrv = None
@@ -305,6 +311,17 @@ class FieldFriendODriveDriver(Node):
         # ROS subscriptions
         self.create_subscription(Twist, '/cmd_vel',        self._cmd_callback,    10)
         self.create_subscription(Bool,  '/emergency_stop', self._estop_callback,  10)
+
+        # Odometry: /odom (nav_msgs/Odometry) + optional odom→base_link TF, 20 Hz
+        self._odom_pub = self.create_publisher(Odometry, '/odom', 10)
+        self._tf = None
+        if self.declare_parameter('publish_tf', True).value:
+            try:
+                from tf2_ros import TransformBroadcaster
+                self._tf = TransformBroadcaster(self)
+            except ImportError:
+                self.get_logger().warn("tf2_ros not available — publishing /odom without TF")
+        self.create_timer(0.05, self._odom_update)
 
         # Watchdog thread
         self._watchdog = threading.Thread(target=self._watchdog_loop, daemon=True)
@@ -372,6 +389,77 @@ class FieldFriendODriveDriver(Node):
         self._drive(v_left_ts, v_right_ts)
 
     # =========================================================================
+    # Odometry
+    # =========================================================================
+
+    def _odom_update(self):
+        """Integrate track travel from the Hall-sensor positions and publish /odom."""
+        if self.odrv is None:
+            return
+        try:
+            with self._io_lock:
+                left_axis  = self._get_axis(self.LEFT_AXIS)
+                right_axis = self._get_axis(self.RIGHT_AXIS)
+                left_turns  = left_axis.encoder.pos_estimate  * self.LEFT_POLARITY
+                right_turns = right_axis.encoder.pos_estimate * self.RIGHT_POLARITY
+                left_vel    = left_axis.encoder.vel_estimate  * self.LEFT_POLARITY
+                right_vel   = right_axis.encoder.vel_estimate * self.RIGHT_POLARITY
+        except Exception as e:
+            self.get_logger().warn(f"Odometry read error: {e}", throttle_duration_sec=5.0)
+            return
+
+        if self._prev_turns is None:
+            self._prev_turns = (left_turns, right_turns)
+            return
+        d_left_turns  = left_turns  - self._prev_turns[0]
+        d_right_turns = right_turns - self._prev_turns[1]
+        self._prev_turns = (left_turns, right_turns)
+
+        # A jump of more than 2 turns in 50 ms is impossible — the ODrive was reset
+        # and its position restarted from zero. Skip this step.
+        if abs(d_left_turns) > 2.0 or abs(d_right_turns) > 2.0:
+            self.get_logger().warn("Odometry jump (ODrive reset?) — step ignored")
+            return
+
+        circumference = 2.0 * math.pi * self.WHEEL_RADIUS
+        d_left  = d_left_turns  * circumference
+        d_right = d_right_turns * circumference
+        d_center = (d_left + d_right) / 2.0
+        d_theta  = (d_right - d_left) / self.WHEEL_BASE
+
+        heading = self._theta + d_theta / 2.0
+        self._x += d_center * math.cos(heading)
+        self._y += d_center * math.sin(heading)
+        self._theta = math.atan2(math.sin(self._theta + d_theta),
+                                 math.cos(self._theta + d_theta))
+
+        now = self.get_clock().now().to_msg()
+        qz, qw = math.sin(self._theta / 2.0), math.cos(self._theta / 2.0)
+
+        odom = Odometry()
+        odom.header.stamp = now
+        odom.header.frame_id = 'odom'
+        odom.child_frame_id = 'base_link'
+        odom.pose.pose.position.x = self._x
+        odom.pose.pose.position.y = self._y
+        odom.pose.pose.orientation.z = qz
+        odom.pose.pose.orientation.w = qw
+        odom.twist.twist.linear.x  = (left_vel + right_vel) / 2.0 * circumference
+        odom.twist.twist.angular.z = (right_vel - left_vel) * circumference / self.WHEEL_BASE
+        self._odom_pub.publish(odom)
+
+        if self._tf is not None:
+            t = TransformStamped()
+            t.header.stamp = now
+            t.header.frame_id = 'odom'
+            t.child_frame_id = 'base_link'
+            t.transform.translation.x = self._x
+            t.transform.translation.y = self._y
+            t.transform.rotation.z = qz
+            t.transform.rotation.w = qw
+            self._tf.sendTransform(t)
+
+    # =========================================================================
     # Watchdog
     # =========================================================================
 
@@ -397,16 +485,17 @@ class FieldFriendODriveDriver(Node):
     def _drive(self, left_turns_s: float, right_turns_s: float):
         """Enable closed-loop on both axes and apply velocities."""
         try:
-            left_axis  = self._get_axis(self.LEFT_AXIS)
-            right_axis = self._get_axis(self.RIGHT_AXIS)
+            with self._io_lock:
+                left_axis  = self._get_axis(self.LEFT_AXIS)
+                right_axis = self._get_axis(self.RIGHT_AXIS)
 
-            if left_axis.current_state != 8:
-                left_axis.requested_state = 8
-            if right_axis.current_state != 8:
-                right_axis.requested_state = 8
+                if left_axis.current_state != 8:
+                    left_axis.requested_state = 8
+                if right_axis.current_state != 8:
+                    right_axis.requested_state = 8
 
-            left_axis.controller.input_vel  = left_turns_s  * self.LEFT_POLARITY
-            right_axis.controller.input_vel = right_turns_s * self.RIGHT_POLARITY
+                left_axis.controller.input_vel  = left_turns_s  * self.LEFT_POLARITY
+                right_axis.controller.input_vel = right_turns_s * self.RIGHT_POLARITY
 
             with self._lock:
                 self._motors_running = True
@@ -423,8 +512,9 @@ class FieldFriendODriveDriver(Node):
         if self.odrv is None:
             return
         try:
-            self._get_axis(self.LEFT_AXIS).controller.input_vel  = 0.0
-            self._get_axis(self.RIGHT_AXIS).controller.input_vel = 0.0
+            with self._io_lock:
+                self._get_axis(self.LEFT_AXIS).controller.input_vel  = 0.0
+                self._get_axis(self.RIGHT_AXIS).controller.input_vel = 0.0
             with self._lock:
                 self._motors_running = False
         except Exception as e:
@@ -435,8 +525,9 @@ class FieldFriendODriveDriver(Node):
         if self.odrv is None:
             return
         try:
-            self.odrv.axis0.requested_state = 1
-            self.odrv.axis1.requested_state = 1
+            with self._io_lock:
+                self.odrv.axis0.requested_state = 1
+                self.odrv.axis1.requested_state = 1
             with self._lock:
                 self._motors_running = False
         except Exception as e:
