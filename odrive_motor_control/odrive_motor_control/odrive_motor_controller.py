@@ -254,7 +254,7 @@ class FieldFriendODriveDriver(Node):
 
     # ── Physical robot parameters ─────────────────────────────────────────────
     WHEEL_BASE     = 0.55   # metres — distance between track centres (not yet re-measured)
-    WHEEL_RADIUS   = 0.095  # metres — measured sprocket radius (was 0.15)
+    WHEEL_RADIUS   = 0.081  # metres — effective radius, calibrated by driving 25 cm (sprocket disc 9.5 cm; was 0.15)
 
     # ── Velocity limits ───────────────────────────────────────────────────────
     MAX_WHEEL_SPEED = 0.5   # turns/s — hard clamp (≈0.3 m/s); ODrive vel_limit is 1.0
