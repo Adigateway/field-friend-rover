@@ -38,9 +38,9 @@ class GPSReader(Node):
         self.buffer += self.serial.read(self.serial.in_waiting or 1)
         *lines, self.buffer = self.buffer.split(b'\n')
         for raw in lines:
-            self.handle(raw.decode(errors='replace').strip())
+            self._handle_line(raw.decode(errors='replace').strip())
 
-    def handle(self, line):
+    def _handle_line(self, line):
         # $GPGGA (GPS only) or $GNGGA (multi-constellation)
         if not line[3:6] == 'GGA':
             return
