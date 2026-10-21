@@ -570,7 +570,7 @@ def main(args=None):
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()  # Ctrl+C may already have shut the context down
 
 
 if __name__ == '__main__':
