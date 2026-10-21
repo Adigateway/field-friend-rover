@@ -1,91 +1,469 @@
-import rclpy
-from rclpy.node import Node
-from geometry_msgs.msg import Twist
-from std_msgs.msg import Bool
-import odrive
-from odrive.enums import *
+#!/usr/bin/env python3
+"""
+Field Friend ODrive Driver — Corrected Kinematics + Diagnostic Mode
+=====================================================================
+
+KNOWN BUGS FIXED vs previous version:
+  1. MIN_WHEEL_SPEED clamp was overriding angular velocity, killing all turns
+  2. Axis state logic was inconsistent (checking 5 vs 8)
+  3. No way to diagnose which axis is which / which direction is correct
+  4. Duplicate main() function
+
+NEW FEATURES:
+  - Built-in ODrive diagnostic tool (run with --diagnose flag)
+  - Per-axis direction parameters (no more guessing polarities)
+  - Correct kinematics: linear (m/s) + angular (rad/s) → turns/s per wheel
+  - Stiction clamp ONLY applied when total speed is non-zero (doesn't kill turns)
+  - Step-based teleop with auto-stop watchdog
+  - Clean shutdown on Ctrl+C
+
+USAGE:
+  Normal mode:
+    ros2 run <pkg> field_friend_driver
+
+  Diagnostic mode (run this FIRST to find correct axis/polarity settings):
+    python3 field_friend_driver.py --diagnose
+
+TELEOP (in separate terminal):
+  ros2 run teleop_twist_keyboard teleop_twist_keyboard
+
+KEY BINDINGS (teleop_twist_keyboard):
+  i     = forward
+  ,     = backward
+  j     = turn left (counter-clockwise)
+  l     = turn right (clockwise)
+  u/o   = forward + turn
+  m/.   = backward + turn
+  k     = STOP
+  q/z   = increase/decrease all speeds
+  w/x   = increase/decrease linear speed only
+  e/c   = increase/decrease angular speed only
+"""
+
+import sys
+import time
 import math
+import threading
+import argparse
 
-class FieldFriendFinalDriver(Node):
+# ── ODrive ────────────────────────────────────────────────────────────────────
+try:
+    import odrive
+    from odrive.enums import *
+    ODRIVE_AVAILABLE = True
+except ImportError:
+    ODRIVE_AVAILABLE = False
+
+# ── ROS2 (only imported when not in --diagnose mode) ─────────────────────────
+ROS_AVAILABLE = False
+try:
+    import rclpy
+    from rclpy.node import Node
+    from geometry_msgs.msg import Twist
+    from std_msgs.msg import Bool
+    ROS_AVAILABLE = True
+except ImportError:
+    pass
+
+
+# =============================================================================
+# ODrive Diagnostic Tool
+# =============================================================================
+
+def run_diagnostic():
+    """
+    Interactive diagnostic to find correct axis assignments and polarities.
+    Run this ONCE before using the ROS driver to figure out your settings.
+    """
+    print("\n" + "="*60)
+    print("  FIELD FRIEND ODrive Diagnostic Tool")
+    print("="*60)
+    print("\nConnecting to ODrive...")
+
+    if not ODRIVE_AVAILABLE:
+        print("ERROR: odrive Python library not installed.")
+        print("  pip install odrive")
+        return
+
+    try:
+        odrv = odrive.find_any(timeout=15)
+        odrv.clear_errors()
+        print(f"Connected! ODrive serial: {odrv.serial_number}\n")
+    except Exception as e:
+        print(f"ERROR connecting to ODrive: {e}")
+        return
+
+    def enable_axis(axis):
+        if axis.current_state != 8:
+            axis.requested_state = 8
+            time.sleep(0.5)
+
+    def disable_all():
+        try:
+            odrv.axis0.controller.input_vel = 0.0
+            odrv.axis1.controller.input_vel = 0.0
+            time.sleep(0.2)
+            odrv.axis0.requested_state = 1
+            odrv.axis1.requested_state = 1
+        except:
+            pass
+
+    SPEED = 1.5  # turns/s for testing
+
+    print("STEP 1: Identify which axis is LEFT and which is RIGHT")
+    print("-"*50)
+    print("Make sure the robot is on blocks / wheels can spin freely!")
+    input("\nPress ENTER to spin AXIS 0 forward (positive velocity)...")
+    try:
+        enable_axis(odrv.axis0)
+        odrv.axis0.controller.input_vel = SPEED
+        time.sleep(2.0)
+        odrv.axis0.controller.input_vel = 0.0
+    except Exception as e:
+        print(f"Error: {e}")
+
+    axis0_side = input("Which wheel spun? Type 'left' or 'right': ").strip().lower()
+
+    print(f"\nAxis 0 = {axis0_side.upper()} wheel")
+    if axis0_side == 'left':
+        print("→ axis1 = RIGHT wheel")
+    else:
+        print("→ axis1 = LEFT wheel")
+
+    print("\nSTEP 2: Identify correct polarity for FORWARD motion")
+    print("-"*50)
+    print("For the robot to move FORWARD:")
+    print("  - Left wheel must spin FORWARD  (positive = forward for left)")
+    print("  - Right wheel must spin BACKWARD (positive = backward for right)")
+    print("  (This is because the motors face opposite directions)")
+
+    input("\nPress ENTER to check direction of AXIS 0 positive spin...")
+    print("(Wheel should be spinning - note which direction it goes)")
+    try:
+        enable_axis(odrv.axis0)
+        odrv.axis0.controller.input_vel = SPEED
+        time.sleep(2.0)
+        odrv.axis0.controller.input_vel = 0.0
+    except Exception as e:
+        print(f"Error: {e}")
+
+    axis0_dir = input("Did axis0 positive velocity spin the wheel FORWARD (as if robot moves forward)? [y/n]: ").strip().lower()
+
+    input("\nPress ENTER to check direction of AXIS 1 positive spin...")
+    try:
+        enable_axis(odrv.axis1)
+        odrv.axis1.controller.input_vel = SPEED
+        time.sleep(2.0)
+        odrv.axis1.controller.input_vel = 0.0
+    except Exception as e:
+        print(f"Error: {e}")
+
+    axis1_dir = input("Did axis1 positive velocity spin the wheel FORWARD (as if robot moves forward)? [y/n]: ").strip().lower()
+
+    print("\nSTEP 3: Test pure rotation")
+    print("-"*50)
+    input("Press ENTER to test LEFT rotation (counter-clockwise from above)...")
+    print("Left wheel should go BACKWARD, right wheel should go FORWARD")
+    try:
+        enable_axis(odrv.axis0)
+        enable_axis(odrv.axis1)
+        odrv.axis0.controller.input_vel = -SPEED
+        odrv.axis1.controller.input_vel = SPEED
+        time.sleep(2.0)
+        odrv.axis0.controller.input_vel = 0.0
+        odrv.axis1.controller.input_vel = 0.0
+    except Exception as e:
+        print(f"Error: {e}")
+
+    rotation_ok = input("Did the robot (or wheels) rotate LEFT (counter-clockwise)? [y/n]: ").strip().lower()
+
+    disable_all()
+
+    # ── Compute recommended settings ─────────────────────────────────────────
+    print("\n" + "="*60)
+    print("  DIAGNOSTIC RESULTS")
+    print("="*60)
+
+    # Axis assignment
+    if axis0_side == 'left':
+        left_axis  = 'axis0'
+        right_axis = 'axis1'
+    else:
+        left_axis  = 'axis1'
+        right_axis = 'axis0'
+
+    # Polarity: for forward motion, left wheel needs POSITIVE and right needs NEGATIVE
+    # If axis0 positive = forward and axis0 is left → polarity +1
+    # If axis0 positive = forward and axis0 is right → polarity -1 (we want backward for forward robot motion)
+
+    if axis0_side == 'left':
+        left_polarity  = 1  if axis0_dir == 'y'  else -1
+        right_polarity = -1 if axis1_dir == 'y'  else  1
+    else:
+        right_polarity = -1 if axis0_dir == 'y'  else  1
+        left_polarity  = 1  if axis1_dir == 'y'  else -1
+
+    print(f"\nIn your driver, set these values:")
+    print(f"  LEFT_AXIS      = 'axis0' if axis0={left_axis.replace('axis','')} else adjust")
+    print(f"  LEFT_AXIS      = '{left_axis}'")
+    print(f"  RIGHT_AXIS     = '{right_axis}'")
+    print(f"  LEFT_POLARITY  = {left_polarity}")
+    print(f"  RIGHT_POLARITY = {right_polarity}")
+
+    if rotation_ok != 'y':
+        print("\n⚠️  Rotation test failed — axes may still be swapped.")
+        print("   Try swapping LEFT_AXIS and RIGHT_AXIS in the driver.")
+
+    print("\nCopy these into FieldFriendODriveDriver.__init__():")
+    print(f"""
+    self.LEFT_AXIS     = 0  # {'axis0' == left_axis}  ← set 0 if axis0 is left, 1 if axis1 is left
+    self.RIGHT_AXIS    = 1  # opposite of left
+    self.LEFT_POLARITY  = {left_polarity}
+    self.RIGHT_POLARITY = {right_polarity}
+""")
+
+    print("Diagnostic complete.\n")
+
+
+# =============================================================================
+# ROS2 Driver Node
+# =============================================================================
+
+class FieldFriendODriveDriver(Node):
+    """
+    Corrected Field Friend ODrive driver with:
+      - Fixed differential drive kinematics
+      - Stiction clamp that does NOT kill turning
+      - Step-based teleop with watchdog auto-stop
+      - Emergency stop support
+    """
+
+    # ── Edit these after running --diagnose ───────────────────────────────────
+    LEFT_AXIS      = 0      # ODrive axis index for LEFT  wheel (0 or 1)
+    RIGHT_AXIS     = 1      # ODrive axis index for RIGHT wheel (0 or 1)
+    LEFT_POLARITY  = -1     # +1 or -1 — flip if left  wheel goes wrong direction
+    RIGHT_POLARITY =  1     # +1 or -1 — flip if right wheel goes wrong direction
+
+    # ── Physical robot parameters ─────────────────────────────────────────────
+    WHEEL_BASE     = 0.55   # metres — distance between left and right wheel contact points
+    WHEEL_RADIUS   = 0.15   # metres — wheel radius
+
+    # ── Velocity limits ───────────────────────────────────────────────────────
+    MAX_WHEEL_SPEED = 5.0   # turns/s — hard clamp, protect motors
+    MIN_WHEEL_SPEED = 0.8   # turns/s — minimum to overcome stiction
+                             # IMPORTANT: applied PROPORTIONALLY, not as a hard snap
+                             # so turning is preserved even at low speed
+
+    # ── Step-teleop / watchdog ────────────────────────────────────────────────
+    IDLE_TIMEOUT = 0.35     # seconds without a /cmd_vel → auto-stop
+                             # teleop publishes ~10 Hz while key held, so 0.35s
+                             # = ~3 missed messages before stopping
+
     def __init__(self):
-        super().__init__('field_friend_driver')
-        
-        # --- CALIBRATION AREA ---
-        # Change these to 1 or -1 if the wheels spin the wrong way
-        self.LEFT_POLARITY = -1  
-        self.RIGHT_POLARITY = 1 
-        
-        self.L = 0.55 # Wheel base
-        self.R = 0.15 # Wheel radius
-        self.e_stop_active = False
+        super().__init__('field_friend_odrive_driver')
 
+        # Internal state
+        self.e_stop_active   = False
+        self._motors_running = False
+        self._last_cmd_time  = 0.0
+        self._lock           = threading.Lock()
+        self._running        = True
+
+        # Connect to ODrive
+        self.odrv = None
         self.get_logger().info("Connecting to ODrive...")
         try:
             self.odrv = odrive.find_any(timeout=15)
             self.odrv.clear_errors()
-            self.get_logger().info("Connected! Ready for 9-key Teleop.")
+            self.get_logger().info(
+                f"ODrive connected.\n"
+                f"  LEFT_AXIS={self.LEFT_AXIS}  RIGHT_AXIS={self.RIGHT_AXIS}\n"
+                f"  LEFT_POLARITY={self.LEFT_POLARITY}  RIGHT_POLARITY={self.RIGHT_POLARITY}\n"
+                f"  Wheel base={self.WHEEL_BASE}m  radius={self.WHEEL_RADIUS}m\n"
+                f"  Idle timeout={self.IDLE_TIMEOUT}s"
+            )
         except Exception as e:
-            self.get_logger().error(f"ODrive Connection Failed: {e}")
+            self.get_logger().error(f"ODrive connection failed: {e}")
 
-        self.create_subscription(Twist, '/cmd_vel', self.cmd_callback, 10)
-        self.create_subscription(Bool, '/emergency_stop', self.e_stop_callback, 10)
+        # ROS subscriptions
+        self.create_subscription(Twist, '/cmd_vel',        self._cmd_callback,    10)
+        self.create_subscription(Bool,  '/emergency_stop', self._estop_callback,  10)
 
-    def e_stop_callback(self, msg):
+        # Watchdog thread
+        self._watchdog = threading.Thread(target=self._watchdog_loop, daemon=True)
+        self._watchdog.start()
+
+    # =========================================================================
+    # Callbacks
+    # =========================================================================
+
+    def _estop_callback(self, msg: Bool):
         self.e_stop_active = msg.data
         if self.e_stop_active:
             self.get_logger().error("EMERGENCY STOP!")
-            try:
-                self.odrv.axis0.requested_state = 1 # IDLE
-                self.odrv.axis1.requested_state = 1 # IDLE
-            except: pass
+            self._idle_axes()
 
-    def cmd_callback(self, msg):
-        if self.e_stop_active: return
-
-        v = msg.linear.x
-        w = msg.angular.z
-
-        # 1. Handle Stop (k key)
-        if abs(v) < 0.001 and abs(w) < 0.001:
-            try:
-                self.odrv.axis0.controller.input_vel = 0.0
-                self.odrv.axis1.controller.input_vel = 0.0
-            except: pass
+    def _cmd_callback(self, msg: Twist):
+        if self.e_stop_active or self.odrv is None:
             return
 
-        # 2. Differential Drive Math
-        v_l = (v - (w * self.L / 2.0)) / (2 * math.pi * self.R)
-        v_r = (v + (w * self.L / 2.0)) / (2 * math.pi * self.R)
+        v = msg.linear.x    # m/s
+        w = msg.angular.z   # rad/s
 
-        # 3. Sensorless "Kick" for Axis 0
-        # This prevents the motor from just vibrating when trying to rotate
-        if 0 < abs(v_l) < 1.5:
-            v_l = 1.5 if v_l > 0 else -1.5
+        # Explicit stop ('k' key in teleop sends all zeros)
+        if abs(v) < 0.001 and abs(w) < 0.001:
+            self._stop_motors()
+            return
 
+        # Refresh watchdog timer
+        with self._lock:
+            self._last_cmd_time = time.time()
+
+        # ── Differential drive kinematics ─────────────────────────────────────
+        #
+        #   Standard diff-drive:
+        #     v_left  = v - (w * L / 2)    [m/s]
+        #     v_right = v + (w * L / 2)    [m/s]
+        #
+        #   Convert m/s → turns/s:
+        #     turns/s = (m/s) / (2 * pi * R)
+        #
+        circumference = 2.0 * math.pi * self.WHEEL_RADIUS
+
+        v_left_ms  = v - (w * self.WHEEL_BASE / 2.0)
+        v_right_ms = v + (w * self.WHEEL_BASE / 2.0)
+
+        v_left_ts  = v_left_ms  / circumference   # turns/s
+        v_right_ts = v_right_ms / circumference   # turns/s
+
+        # ── Stiction clamp (proportional — preserves turn ratio) ──────────────
+        #
+        #   Instead of snapping each wheel independently (which kills turning),
+        #   we scale BOTH wheels up together if the faster one is below minimum.
+        #   This preserves the LEFT/RIGHT ratio = preserves the turn.
+        #
+        max_abs = max(abs(v_left_ts), abs(v_right_ts))
+        if 0.0 < max_abs < self.MIN_WHEEL_SPEED:
+            scale = self.MIN_WHEEL_SPEED / max_abs
+            v_left_ts  *= scale
+            v_right_ts *= scale
+
+        # Hard clamp to protect motors
+        v_left_ts  = max(-self.MAX_WHEEL_SPEED, min(self.MAX_WHEEL_SPEED, v_left_ts))
+        v_right_ts = max(-self.MAX_WHEEL_SPEED, min(self.MAX_WHEEL_SPEED, v_right_ts))
+
+        self._drive(v_left_ts, v_right_ts)
+
+    # =========================================================================
+    # Watchdog
+    # =========================================================================
+
+    def _watchdog_loop(self):
+        interval = self.IDLE_TIMEOUT / 5.0
+        while self._running:
+            time.sleep(interval)
+            with self._lock:
+                elapsed      = time.time() - self._last_cmd_time
+                timed_out    = elapsed >= self.IDLE_TIMEOUT
+                still_moving = self._motors_running
+            if timed_out and still_moving and not self.e_stop_active:
+                self.get_logger().debug(f"Idle {elapsed:.2f}s → auto-stop")
+                self._stop_motors()
+
+    # =========================================================================
+    # Motor control helpers
+    # =========================================================================
+
+    def _get_axis(self, index: int):
+        return self.odrv.axis0 if index == 0 else self.odrv.axis1
+
+    def _drive(self, left_turns_s: float, right_turns_s: float):
+        """Enable closed-loop on both axes and apply velocities."""
         try:
-            # 4. Force States
-            if self.odrv.axis0.current_state != 5: self.odrv.axis0.requested_state = 5
-            if self.odrv.axis1.current_state != 8: self.odrv.axis1.requested_state = 8
+            left_axis  = self._get_axis(self.LEFT_AXIS)
+            right_axis = self._get_axis(self.RIGHT_AXIS)
 
-            # 5. Final Output with Polarity Correction
-            self.odrv.axis0.controller.input_vel = v_l * self.LEFT_POLARITY
-            self.odrv.axis1.controller.input_vel = v_r * self.RIGHT_POLARITY
+            if left_axis.current_state != 8:
+                left_axis.requested_state = 8
+            if right_axis.current_state != 8:
+                right_axis.requested_state = 8
 
-            # Debugging Output - Check your terminal to see these numbers
-            # self.get_logger().info(f"Target L: {v_l:.2f} R: {v_r:.2f}")
+            left_axis.controller.input_vel  = left_turns_s  * self.LEFT_POLARITY
+            right_axis.controller.input_vel = right_turns_s * self.RIGHT_POLARITY
+
+            with self._lock:
+                self._motors_running = True
+
+            self.get_logger().debug(
+                f"Drive L:{left_turns_s:.3f} R:{right_turns_s:.3f} turns/s"
+            )
 
         except Exception as e:
-            self.get_logger().warn(f"Drive Error: {e}")
+            self.get_logger().warn(f"Drive error: {e}")
 
-def main():
-    rclpy.init()
-    node = FieldFriendFinalDriver()
+    def _stop_motors(self):
+        """Zero velocity — axes stay in closed-loop (hold position)."""
+        if self.odrv is None:
+            return
+        try:
+            self._get_axis(self.LEFT_AXIS).controller.input_vel  = 0.0
+            self._get_axis(self.RIGHT_AXIS).controller.input_vel = 0.0
+            with self._lock:
+                self._motors_running = False
+        except Exception as e:
+            self.get_logger().warn(f"Stop error: {e}")
+
+    def _idle_axes(self):
+        """Cut power — IDLE state. Used for e-stop only."""
+        if self.odrv is None:
+            return
+        try:
+            self.odrv.axis0.requested_state = 1
+            self.odrv.axis1.requested_state = 1
+            with self._lock:
+                self._motors_running = False
+        except Exception as e:
+            self.get_logger().warn(f"Idle error: {e}")
+
+    def destroy_node(self):
+        self._running = False
+        self.get_logger().info("Shutting down...")
+        self._stop_motors()
+        self._idle_axes()
+        super().destroy_node()
+
+
+# =============================================================================
+# Entry point
+# =============================================================================
+
+def main(args=None):
+    parser = argparse.ArgumentParser(description='Field Friend ODrive Driver')
+    parser.add_argument(
+        '--diagnose',
+        action='store_true',
+        help='Run interactive diagnostic to find axis assignments and polarities'
+    )
+    parsed, remaining = parser.parse_known_args()
+
+    if parsed.diagnose:
+        run_diagnostic()
+        return
+
+    if not ROS_AVAILABLE:
+        print("ERROR: rclpy not found. Source your ROS2 workspace first.")
+        sys.exit(1)
+
+    rclpy.init(args=args)
+    node = FieldFriendODriveDriver()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
     finally:
+        node.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

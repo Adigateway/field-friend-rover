@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
                    'camera_publisher = camera_node.camera_publisher:main',
+                   'camera_bridge_node = camera_node.camera_bridge_node:main',
         ],
     },
 )

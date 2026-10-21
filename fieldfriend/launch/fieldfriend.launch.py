@@ -1,6 +1,10 @@
 from launch import LaunchDescription
 from launch_ros.actions import Node
-from launch.actions import TimerAction
+from launch.actions import TimerAction, IncludeLaunchDescription
+from launch.launch_description_sources import AnyLaunchDescriptionSource
+from ament_index_python.packages import get_package_share_directory
+import os
+
 
 def generate_launch_description():
 
@@ -18,7 +22,6 @@ def generate_launch_description():
         output='screen'
     )
 
-
     odrive_node = Node(
         package='odrive_motor_control',
         executable='odrive_motor_controller',
@@ -26,14 +29,51 @@ def generate_launch_description():
         output='screen'
     )
 
-    # Delay ODrive startup (USB stability)
     delayed_odrive = TimerAction(
         period=5.0,
         actions=[odrive_node]
     )
 
+    camera_node = Node(
+        package='camera_node',
+        executable='camera_publisher',
+        name='camera_publisher',
+        output='screen',
+        parameters=[{'device': 0, 'fps': 15}]
+    )
+
+    camera_bridge_node = Node(
+        package='camera_node',
+        executable='camera_bridge_node',
+        name='camera_bridge_node',
+        output='screen',
+        parameters=[{
+            'jpeg_quality':  60,
+            'publish_fps':   10.0,
+            'resize_width':  640,
+            'resize_height': 480,
+        }]
+    )
+
+    rosbridge_launch = IncludeLaunchDescription(
+        AnyLaunchDescriptionSource(
+            os.path.join(
+                get_package_share_directory('rosbridge_server'),
+                'launch',
+                'rosbridge_websocket_launch.xml'
+            )
+        ),
+        launch_arguments={
+            'port':    '9090',
+            'address': '0.0.0.0',
+        }.items()
+    )
+
     return LaunchDescription([
         gps_node,
         wifi_node,
-        delayed_odrive
+        delayed_odrive,
+        camera_node,
+        camera_bridge_node,
+        rosbridge_launch,
     ])
