@@ -87,7 +87,11 @@ def run_diagnostic():
 
     try:
         odrv = odrive.find_any(timeout=15)
-        odrv.clear_errors()
+        for ax in (odrv.axis0, odrv.axis1):  # fw 0.5.1 has no clear_errors()
+            ax.error = 0
+            ax.motor.error = 0
+            ax.encoder.error = 0
+            ax.controller.error = 0
         print(f"Connected! ODrive serial: {odrv.serial_number}\n")
     except Exception as e:
         print(f"ERROR connecting to ODrive: {e}")
@@ -238,29 +242,37 @@ class FieldFriendODriveDriver(Node):
       - Emergency stop support
     """
 
-    # ── Edit these after running --diagnose ───────────────────────────────────
+    # ── Defaults; each can be overridden as a ROS parameter of the same name in lower case ──
+    # Measured 2026-10-21 (Hall mode, 67 pole pairs): forward = axis0 positive, axis1 negative.
+    # Which axis is the LEFT track is not verified yet — if turns come out mirrored, swap
+    # left_axis/right_axis AND the two polarities.
     LEFT_AXIS      = 0      # ODrive axis index for LEFT  wheel (0 or 1)
     RIGHT_AXIS     = 1      # ODrive axis index for RIGHT wheel (0 or 1)
-    LEFT_POLARITY  = -1     # +1 or -1 — flip if left  wheel goes wrong direction
-    RIGHT_POLARITY =  1     # +1 or -1 — flip if right wheel goes wrong direction
+    LEFT_POLARITY  =  1     # +1 or -1 — flip if left  wheel goes wrong direction
+    RIGHT_POLARITY = -1     # +1 or -1 — flip if right wheel goes wrong direction
 
     # ── Physical robot parameters ─────────────────────────────────────────────
-    WHEEL_BASE     = 0.55   # metres — distance between left and right wheel contact points
-    WHEEL_RADIUS   = 0.15   # metres — wheel radius
+    WHEEL_BASE     = 0.55   # metres — distance between track centres (not yet re-measured)
+    WHEEL_RADIUS   = 0.095  # metres — measured sprocket radius (was 0.15)
 
     # ── Velocity limits ───────────────────────────────────────────────────────
-    MAX_WHEEL_SPEED = 5.0   # turns/s — hard clamp, protect motors
-    MIN_WHEEL_SPEED = 0.8   # turns/s — minimum to overcome stiction
-                             # IMPORTANT: applied PROPORTIONALLY, not as a hard snap
-                             # so turning is preserved even at low speed
+    MAX_WHEEL_SPEED = 0.5   # turns/s — hard clamp (≈0.3 m/s); ODrive vel_limit is 1.0
+    MIN_WHEEL_SPEED = 0.0   # turns/s — stiction clamp disabled; the ODrive velocity
+                             # integrator already pushes through static friction
 
     # ── Step-teleop / watchdog ────────────────────────────────────────────────
-    IDLE_TIMEOUT = 0.35     # seconds without a /cmd_vel → auto-stop
-                             # teleop publishes ~10 Hz while key held, so 0.35s
-                             # = ~3 missed messages before stopping
+    IDLE_TIMEOUT = 0.5      # seconds without a /cmd_vel → auto-stop
 
     def __init__(self):
         super().__init__('field_friend_odrive_driver')
+
+        # ROS parameters (fall back to the class defaults above)
+        for name in ('LEFT_AXIS', 'RIGHT_AXIS', 'LEFT_POLARITY', 'RIGHT_POLARITY',
+                     'WHEEL_BASE', 'WHEEL_RADIUS', 'MAX_WHEEL_SPEED',
+                     'MIN_WHEEL_SPEED', 'IDLE_TIMEOUT'):
+            default = getattr(self, name)
+            value = self.declare_parameter(name.lower(), default).value
+            setattr(self, name, type(default)(value))
 
         # Internal state
         self.e_stop_active   = False
@@ -274,7 +286,12 @@ class FieldFriendODriveDriver(Node):
         self.get_logger().info("Connecting to ODrive...")
         try:
             self.odrv = odrive.find_any(timeout=15)
-            self.odrv.clear_errors()
+            # Firmware 0.5.1 has no clear_errors(); reset the error fields per axis
+            for ax in (self.odrv.axis0, self.odrv.axis1):
+                ax.error = 0
+                ax.motor.error = 0
+                ax.encoder.error = 0
+                ax.controller.error = 0
             self.get_logger().info(
                 f"ODrive connected.\n"
                 f"  LEFT_AXIS={self.LEFT_AXIS}  RIGHT_AXIS={self.RIGHT_AXIS}\n"
