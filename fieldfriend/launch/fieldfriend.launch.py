@@ -1,6 +1,6 @@
 from launch import LaunchDescription
 from launch_ros.actions import Node
-from launch.actions import TimerAction, IncludeLaunchDescription
+from launch.actions import TimerAction, IncludeLaunchDescription, ExecuteProcess
 from launch.launch_description_sources import AnyLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
 import os
@@ -78,7 +78,14 @@ def generate_launch_description():
         }.items()
     )
 
+    # Serves the Flutter control app (web build in ~/aditya_ws/app_web) at http://<robot-ip>:8080
+    web_app = ExecuteProcess(
+        cmd=['python3', '-m', 'http.server', '8080', '--directory', '/root/aditya_ws/app_web'],
+        output='log'
+    )
+
     return LaunchDescription([
+        web_app,
         robot_brain_node,
         gps_node,
         wifi_node,
