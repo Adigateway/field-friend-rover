@@ -253,7 +253,7 @@ class FieldFriendODriveDriver(Node):
     RIGHT_POLARITY = -1     # +1 or -1 — flip if right wheel goes wrong direction
 
     # ── Physical robot parameters ─────────────────────────────────────────────
-    WHEEL_BASE     = 0.55   # metres — distance between track centres (not yet re-measured)
+    WHEEL_BASE     = 0.47   # metres — track spacing from Zauberzeug's original Lizard config (wheels.width)
     WHEEL_RADIUS   = 0.081  # metres — effective radius, calibrated by driving 25 cm (sprocket disc 9.5 cm; was 0.15)
 
     # ── Velocity limits ───────────────────────────────────────────────────────

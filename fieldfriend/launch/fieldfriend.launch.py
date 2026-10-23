@@ -22,6 +22,15 @@ def generate_launch_description():
         output='screen'
     )
 
+    # E-stop: reads the Robot Brain's buttons (Nano UART) and publishes /emergency_stop.
+    # Started before the motor driver so the driver sees the e-stop state from the beginning.
+    robot_brain_node = Node(
+        package='robot_brain_bridge',
+        executable='robot_brain_bridge',
+        name='robot_brain_bridge',
+        output='screen'
+    )
+
     odrive_node = Node(
         package='odrive_motor_control',
         executable='odrive_motor_controller',
@@ -70,6 +79,7 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        robot_brain_node,
         gps_node,
         wifi_node,
         delayed_odrive,
