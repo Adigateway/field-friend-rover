@@ -80,8 +80,9 @@ def generate_launch_description():
 
     # Serves the Flutter control app (web build in ~/aditya_ws/app_web) at http://<robot-ip>:8080
     web_app = ExecuteProcess(
-        cmd=['python3', '-m', 'http.server', '8080', '--directory', '/root/aditya_ws/app_web'],
-        output='log'
+        # access logs are discarded: when launch captures them, http.server aborts every request
+        cmd=['bash', '-c', 'exec python3 -m http.server 8080 --directory /root/aditya_ws/app_web >/dev/null 2>&1'],
+        output='screen'
     )
 
     return LaunchDescription([
