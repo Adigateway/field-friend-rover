@@ -62,6 +62,7 @@ try:
     from geometry_msgs.msg import Twist, TransformStamped
     from std_msgs.msg import Bool
     from nav_msgs.msg import Odometry
+    from sensor_msgs.msg import BatteryState
     ROS_AVAILABLE = True
 except ImportError:
     pass
@@ -257,7 +258,7 @@ class FieldFriendODriveDriver(Node):
     WHEEL_RADIUS   = 0.081  # metres — effective radius, calibrated by driving 25 cm (sprocket disc 9.5 cm; was 0.15)
 
     # ── Velocity limits ───────────────────────────────────────────────────────
-    MAX_WHEEL_SPEED = 0.5   # turns/s — hard clamp (≈0.3 m/s); ODrive vel_limit is 1.0
+    MAX_WHEEL_SPEED = 0.8   # turns/s — hard clamp (≈0.41 m/s with r = 0.081 m); ODrive vel_limit is 1.2
     MIN_WHEEL_SPEED = 0.0   # turns/s — stiction clamp disabled; the ODrive velocity
                              # integrator already pushes through static friction
 
@@ -322,6 +323,10 @@ class FieldFriendODriveDriver(Node):
             except ImportError:
                 self.get_logger().warn("tf2_ros not available — publishing /odom without TF")
         self.create_timer(0.05, self._odom_update)
+
+        # Battery: voltage measured by the ODrive on its DC bus → /battery (1 Hz)
+        self._battery_pub = self.create_publisher(BatteryState, '/battery', 10)
+        self.create_timer(1.0, self._battery_update)
 
         # Watchdog thread
         self._watchdog = threading.Thread(target=self._watchdog_loop, daemon=True)
@@ -391,6 +396,38 @@ class FieldFriendODriveDriver(Node):
     # =========================================================================
     # Odometry
     # =========================================================================
+
+    # 24 V LiFePO4 (8 cells): resting voltage → state of charge. The curve is flat in the middle,
+    # and the voltage sags while driving, so this is a rough indication only.
+    LIFEPO4_CURVE = [(20.0, 0.0), (24.0, 0.10), (25.6, 0.30), (26.1, 0.50),
+                     (26.4, 0.70), (26.7, 0.90), (27.2, 1.0)]
+
+    def _battery_update(self):
+        if self.odrv is None:
+            return
+        try:
+            with self._io_lock:
+                voltage = float(self.odrv.vbus_voltage)
+        except Exception as e:
+            self.get_logger().warn(f"Battery read error: {e}", throttle_duration_sec=10.0)
+            return
+        curve = self.LIFEPO4_CURVE
+        if voltage <= curve[0][0]:
+            fraction = 0.0
+        elif voltage >= curve[-1][0]:
+            fraction = 1.0
+        else:
+            for (v0, p0), (v1, p1) in zip(curve, curve[1:]):
+                if v0 <= voltage <= v1:
+                    fraction = p0 + (p1 - p0) * (voltage - v0) / (v1 - v0)
+                    break
+        msg = BatteryState()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.voltage = voltage
+        msg.percentage = fraction
+        msg.present = True
+        msg.power_supply_technology = BatteryState.POWER_SUPPLY_TECHNOLOGY_LIFE
+        self._battery_pub.publish(msg)
 
     def _odom_update(self):
         """Integrate track travel from the Hall-sensor positions and publish /odom."""

@@ -42,8 +42,10 @@ class WaypointFollower(Node):
         super().__init__('waypoint_follower')
         p = self.declare_parameter
         self.file = p('file', 'waypoints').value
-        self.speed = float(p('speed', 0.15).value)                  # m/s while driving
-        self.turn_speed = float(p('turn_speed', 0.3).value)         # rad/s max
+        self.speed = float(p('speed', 0.3).value)                   # m/s while driving
+        self.turn_speed = float(p('turn_speed', 0.5).value)         # rad/s max
+        # creep forward while turning: an arc skids the tracks far less than turning on the spot
+        self.turn_forward_speed = float(p('turn_forward_speed', 0.08).value)  # m/s
         self.tolerance = float(p('tolerance', 1.5).value)           # m, waypoint reached
         self.calib_distance = float(p('calib_distance', 3.0).value) # m, straight calibration drive
         self.gps_gain = float(p('gps_gain', 0.1).value)             # 0..1 per GPS fix
@@ -249,7 +251,7 @@ class WaypointFollower(Node):
                 self.snapshot = None
                 self.set_state('DRIVE')
                 return
-            self.drive(0.0, math.copysign(self.turn_speed, err))
+            self.drive(self.turn_forward_speed, math.copysign(self.turn_speed, err))
         else:  # DRIVE
             if abs(err) > math.radians(45):
                 self.set_state('TURN')
