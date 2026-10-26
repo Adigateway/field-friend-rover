@@ -282,6 +282,7 @@ class FieldFriendODriveDriver(Node):
         self._last_cmd_time  = 0.0
         self._lock           = threading.Lock()
         self._io_lock        = threading.RLock()  # serialises all ODrive USB access
+        self._last_clear     = {}                 # axis name -> time of last automatic error clear
         self._running        = True
 
         # Odometry state (odom frame = where the driver was started)
@@ -337,10 +338,15 @@ class FieldFriendODriveDriver(Node):
     # =========================================================================
 
     def _estop_callback(self, msg: Bool):
+        was_active = self.e_stop_active
         self.e_stop_active = msg.data
-        if self.e_stop_active:
-            self.get_logger().error("EMERGENCY STOP!")
+        # Act on the transition only: the bridge repeats the state at 20 Hz, and sending
+        # "idle" to the ODrive 20x per second floods its USB link.
+        if self.e_stop_active and not was_active:
+            self.get_logger().error("EMERGENCY STOP – motors idle")
             self._idle_axes()
+        elif was_active and not self.e_stop_active:
+            self.get_logger().info("E-stop released")
 
     def _cmd_callback(self, msg: Twist):
         if self.e_stop_active or self.odrv is None:
@@ -526,10 +532,9 @@ class FieldFriendODriveDriver(Node):
                 left_axis  = self._get_axis(self.LEFT_AXIS)
                 right_axis = self._get_axis(self.RIGHT_AXIS)
 
-                if left_axis.current_state != 8:
-                    left_axis.requested_state = 8
-                if right_axis.current_state != 8:
-                    right_axis.requested_state = 8
+                for name, axis in (('left', left_axis), ('right', right_axis)):
+                    if axis.current_state != 8:
+                        self._enable_axis(name, axis)
 
                 left_axis.controller.input_vel  = left_turns_s  * self.LEFT_POLARITY
                 right_axis.controller.input_vel = right_turns_s * self.RIGHT_POLARITY
@@ -543,6 +548,28 @@ class FieldFriendODriveDriver(Node):
 
         except Exception as e:
             self.get_logger().warn(f"Drive error: {e}")
+
+    # Axis errors that are transient on the ODrive v3.6 and safe to clear automatically:
+    # CURRENT_MEASUREMENT_TIMEOUT (0x08) and its consequence MOTOR_DISARMED (0x20).
+    AUTO_CLEAR_AXIS_ERRORS = 0x08 | 0x20
+
+    def _enable_axis(self, name, axis):
+        """Request closed loop; report (and for transient errors, clear) ODrive errors."""
+        errors = (int(axis.error), int(axis.motor.error), int(axis.encoder.error), int(axis.controller.error))
+        if any(errors):
+            now = time.time()
+            last = self._last_clear.get(name, 0.0)
+            transient = errors[0] & ~self.AUTO_CLEAR_AXIS_ERRORS == 0 and not any(errors[1:])
+            text = (f"{name} motor refuses closed loop – ODrive errors: axis={hex(errors[0])} "
+                    f"motor={hex(errors[1])} encoder={hex(errors[2])} controller={hex(errors[3])}")
+            if transient and now - last > 2.0:
+                self.get_logger().warn(text + " → transient, clearing and retrying")
+                axis.error = 0
+                self._last_clear[name] = now
+            else:
+                self.get_logger().error(text + " → NOT cleared automatically", throttle_duration_sec=2.0)
+                return
+        axis.requested_state = 8
 
     def _stop_motors(self):
         """Zero velocity — axes stay in closed-loop (hold position)."""
