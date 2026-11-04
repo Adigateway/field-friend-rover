@@ -45,6 +45,7 @@ import time
 import math
 import threading
 import argparse
+import json
 
 # ── ODrive ────────────────────────────────────────────────────────────────────
 try:
@@ -60,7 +61,7 @@ try:
     import rclpy
     from rclpy.node import Node
     from geometry_msgs.msg import Twist, TransformStamped
-    from std_msgs.msg import Bool
+    from std_msgs.msg import Bool, String
     from nav_msgs.msg import Odometry
     from sensor_msgs.msg import BatteryState
     ROS_AVAILABLE = True
@@ -265,13 +266,22 @@ class FieldFriendODriveDriver(Node):
     # ── Step-teleop / watchdog ────────────────────────────────────────────────
     IDLE_TIMEOUT = 0.5      # seconds without a /cmd_vel → auto-stop
 
+    # ── Command loop ──────────────────────────────────────────────────────────
+    # /cmd_vel only stores the newest target; a separate loop sends it to the ODrive at a fixed
+    # rate. Commands can therefore never queue up and arrive late.
+    CONTROL_RATE   = 20.0   # Hz
+    # Speed ramp: gentle acceleration AND braking. Hard braking makes the motors feed energy back
+    # into the supply (voltage spikes; there is no brake resistor).
+    MAX_ACCEL      = 2.0    # turns/s² per track (0 → 0.8 turns/s in 0.4 s)
+    STATE_CHECK_INTERVAL = 0.5  # s, how often the motor states are re-read while driving
+
     def __init__(self):
         super().__init__('field_friend_odrive_driver')
 
         # ROS parameters (fall back to the class defaults above)
         for name in ('LEFT_AXIS', 'RIGHT_AXIS', 'LEFT_POLARITY', 'RIGHT_POLARITY',
                      'WHEEL_BASE', 'WHEEL_RADIUS', 'MAX_WHEEL_SPEED',
-                     'MIN_WHEEL_SPEED', 'IDLE_TIMEOUT'):
+                     'MIN_WHEEL_SPEED', 'IDLE_TIMEOUT', 'CONTROL_RATE', 'MAX_ACCEL'):
             default = getattr(self, name)
             value = self.declare_parameter(name.lower(), default).value
             setattr(self, name, type(default)(value))
@@ -284,6 +294,10 @@ class FieldFriendODriveDriver(Node):
         self._io_lock        = threading.RLock()  # serialises all ODrive USB access
         self._last_clear     = {}                 # axis name -> time of last automatic error clear
         self._running        = True
+        self._target         = (0.0, 0.0)         # wanted (left, right) turns/s, set by /cmd_vel
+        self._current        = (0.0, 0.0)         # ramped value last sent to the ODrive
+        self._axes_ready     = False              # both axes known to be in closed loop
+        self._last_state_check = 0.0
 
         # Odometry state (odom frame = where the driver was started)
         self._x = self._y = self._theta = 0.0
@@ -311,7 +325,8 @@ class FieldFriendODriveDriver(Node):
             self.get_logger().error(f"ODrive connection failed: {e}")
 
         # ROS subscriptions
-        self.create_subscription(Twist, '/cmd_vel',        self._cmd_callback,    10)
+        # Depth 1: only the newest command matters, older ones are dropped
+        self.create_subscription(Twist, '/cmd_vel',        self._cmd_callback,    1)
         self.create_subscription(Bool,  '/emergency_stop', self._estop_callback,  10)
 
         # Odometry: /odom (nav_msgs/Odometry) + optional odom→base_link TF, 20 Hz
@@ -329,9 +344,25 @@ class FieldFriendODriveDriver(Node):
         self._battery_pub = self.create_publisher(BatteryState, '/battery', 10)
         self.create_timer(1.0, self._battery_update)
 
+        # Motor telemetry for the web app's plot: /odrive/telemetry (JSON string, 20 Hz)
+        self._telemetry_pub = None
+        self._gains = None
+        if self.declare_parameter('telemetry', True).value:
+            self._telemetry_pub = self.create_publisher(String, '/odrive/telemetry', 10)
+
+        # Raw sensor readings for the web app's sensor page (noise / filter decisions):
+        # /sensors/odrive (JSON string, 20 Hz). Kept apart from the controller telemetry above.
+        self._sensors_pub = None
+        if self.declare_parameter('sensors', True).value:
+            self._sensors_pub = self.create_publisher(String, '/sensors/odrive', 10)
+
         # Watchdog thread
         self._watchdog = threading.Thread(target=self._watchdog_loop, daemon=True)
         self._watchdog.start()
+
+        # Command loop thread
+        self._control = threading.Thread(target=self._control_loop, daemon=True)
+        self._control.start()
 
     # =========================================================================
     # Callbacks
@@ -344,6 +375,8 @@ class FieldFriendODriveDriver(Node):
         # "idle" to the ODrive 20x per second floods its USB link.
         if self.e_stop_active and not was_active:
             self.get_logger().error("EMERGENCY STOP – motors idle")
+            with self._lock:
+                self._target = (0.0, 0.0)
             self._idle_axes()
         elif was_active and not self.e_stop_active:
             self.get_logger().info("E-stop released")
@@ -357,7 +390,8 @@ class FieldFriendODriveDriver(Node):
 
         # Explicit stop ('k' key in teleop sends all zeros)
         if abs(v) < 0.001 and abs(w) < 0.001:
-            self._stop_motors()
+            with self._lock:
+                self._target = (0.0, 0.0)
             return
 
         # Refresh watchdog timer
@@ -397,7 +431,9 @@ class FieldFriendODriveDriver(Node):
         v_left_ts  = max(-self.MAX_WHEEL_SPEED, min(self.MAX_WHEEL_SPEED, v_left_ts))
         v_right_ts = max(-self.MAX_WHEEL_SPEED, min(self.MAX_WHEEL_SPEED, v_right_ts))
 
-        self._drive(v_left_ts, v_right_ts)
+        # No USB here: the command loop sends it
+        with self._lock:
+            self._target = (v_left_ts, v_right_ts)
 
     # =========================================================================
     # Odometry
@@ -414,6 +450,13 @@ class FieldFriendODriveDriver(Node):
         try:
             with self._io_lock:
                 voltage = float(self.odrv.vbus_voltage)
+                if self._telemetry_pub is not None:
+                    # Gains change only by hand (odrivetool), so once per second is enough
+                    self._gains = {
+                        name: {'vel_gain': round(float(a.controller.config.vel_gain), 3),
+                               'vel_integrator_gain': round(float(a.controller.config.vel_integrator_gain), 3)}
+                        for name, a in (('left', self._get_axis(self.LEFT_AXIS)),
+                                        ('right', self._get_axis(self.RIGHT_AXIS)))}
         except Exception as e:
             self.get_logger().warn(f"Battery read error: {e}", throttle_duration_sec=10.0)
             return
@@ -447,9 +490,39 @@ class FieldFriendODriveDriver(Node):
                 right_turns = right_axis.encoder.pos_estimate * self.RIGHT_POLARITY
                 left_vel    = left_axis.encoder.vel_estimate  * self.LEFT_POLARITY
                 right_vel   = right_axis.encoder.vel_estimate * self.RIGHT_POLARITY
+                axes = ((left_axis, self.LEFT_POLARITY), (right_axis, self.RIGHT_POLARITY))
+                if self._telemetry_pub is not None or self._sensors_pub is not None:
+                    # Motor current actually flowing (A), signed in the track's forward direction
+                    iq_meas = [float(a.motor.current_control.Iq_measured) * p for a, p in axes]
+                if self._telemetry_pub is not None:
+                    # Motor current wanted by the velocity controller (A)
+                    iq_set = [float(a.motor.current_control.Iq_setpoint) * p for a, p in axes]
+                if self._sensors_pub is not None:
+                    vbus = float(self.odrv.vbus_voltage)
+                    ibus = float(self.odrv.ibus)    # current drawn from the battery (A)
         except Exception as e:
             self.get_logger().warn(f"Odometry read error: {e}", throttle_duration_sec=5.0)
             return
+
+        if self._telemetry_pub is not None:
+            cmd_l, cmd_r = self._current
+            self._telemetry_pub.publish(String(data=json.dumps({
+                't': round(time.time(), 3),
+                'left':  {'cmd': round(cmd_l, 3), 'vel': round(left_vel, 3),
+                          'iq_set': round(iq_set[0], 2), 'iq': round(iq_meas[0], 2)},
+                'right': {'cmd': round(cmd_r, 3), 'vel': round(right_vel, 3),
+                          'iq_set': round(iq_set[1], 2), 'iq': round(iq_meas[1], 2)},
+                'gains': self._gains,
+            })))
+
+        if self._sensors_pub is not None:
+            # Unrounded on purpose: the sensor page judges the noise of these values
+            self._sensors_pub.publish(String(data=json.dumps({
+                't': time.time(),
+                'vbus': vbus, 'ibus': ibus,
+                'left':  {'iq': iq_meas[0], 'vel': left_vel,  'pos': left_turns},
+                'right': {'iq': iq_meas[1], 'vel': right_vel, 'pos': right_turns},
+            })))
 
         if self._prev_turns is None:
             self._prev_turns = (left_turns, right_turns)
@@ -511,12 +584,35 @@ class FieldFriendODriveDriver(Node):
         while self._running:
             time.sleep(interval)
             with self._lock:
-                elapsed      = time.time() - self._last_cmd_time
-                timed_out    = elapsed >= self.IDLE_TIMEOUT
-                still_moving = self._motors_running
-            if timed_out and still_moving and not self.e_stop_active:
-                self.get_logger().debug(f"Idle {elapsed:.2f}s → auto-stop")
-                self._stop_motors()
+                elapsed   = time.time() - self._last_cmd_time
+                timed_out = elapsed >= self.IDLE_TIMEOUT
+                if timed_out and self._target != (0.0, 0.0):
+                    self._target = (0.0, 0.0)   # the command loop ramps down to a stop
+
+    # =========================================================================
+    # Command loop
+    # =========================================================================
+
+    def _control_loop(self):
+        """Send the newest target to the ODrive at a fixed rate, ramped by MAX_ACCEL."""
+        period = 1.0 / self.CONTROL_RATE
+        max_step = self.MAX_ACCEL * period
+        while self._running:
+            time.sleep(period)
+            if self.odrv is None:
+                continue
+            if self.e_stop_active:
+                self._current = (0.0, 0.0)
+                self._axes_ready = False
+                continue
+            with self._lock:
+                target = self._target
+            current = tuple(c + max(-max_step, min(max_step, t - c))
+                            for c, t in zip(self._current, target))
+            if current == self._current and current == (0.0, 0.0):
+                continue                        # standing still: no USB traffic
+            self._drive(*current)
+            self._current = current
 
     # =========================================================================
     # Motor control helpers
@@ -526,28 +622,32 @@ class FieldFriendODriveDriver(Node):
         return self.odrv.axis0 if index == 0 else self.odrv.axis1
 
     def _drive(self, left_turns_s: float, right_turns_s: float):
-        """Enable closed-loop on both axes and apply velocities."""
+        """Apply velocities; (re-)enable closed loop only when needed."""
         try:
             with self._io_lock:
                 left_axis  = self._get_axis(self.LEFT_AXIS)
                 right_axis = self._get_axis(self.RIGHT_AXIS)
 
-                for name, axis in (('left', left_axis), ('right', right_axis)):
-                    if axis.current_state != 8:
-                        self._enable_axis(name, axis)
+                # Reading the states costs USB time, so only check them now and then
+                now = time.time()
+                if not self._axes_ready or now - self._last_state_check > self.STATE_CHECK_INTERVAL:
+                    self._last_state_check = now
+                    ready = True
+                    for name, axis in (('left', left_axis), ('right', right_axis)):
+                        if axis.current_state != 8:
+                            self._enable_axis(name, axis)
+                            ready = False
+                    self._axes_ready = ready
 
                 left_axis.controller.input_vel  = left_turns_s  * self.LEFT_POLARITY
                 right_axis.controller.input_vel = right_turns_s * self.RIGHT_POLARITY
 
             with self._lock:
-                self._motors_running = True
-
-            self.get_logger().debug(
-                f"Drive L:{left_turns_s:.3f} R:{right_turns_s:.3f} turns/s"
-            )
+                self._motors_running = (left_turns_s, right_turns_s) != (0.0, 0.0)
 
         except Exception as e:
-            self.get_logger().warn(f"Drive error: {e}")
+            self._axes_ready = False
+            self.get_logger().warn(f"Drive error: {e}", throttle_duration_sec=2.0)
 
     # Axis errors that are transient on the ODrive v3.6 and safe to clear automatically:
     # CURRENT_MEASUREMENT_TIMEOUT (0x08) and its consequence MOTOR_DISARMED (0x20).
@@ -592,6 +692,7 @@ class FieldFriendODriveDriver(Node):
             with self._io_lock:
                 self.odrv.axis0.requested_state = 1
                 self.odrv.axis1.requested_state = 1
+            self._axes_ready = False
             with self._lock:
                 self._motors_running = False
         except Exception as e:
