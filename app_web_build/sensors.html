@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Friend – Sensors</title>
+<!-- Raw sensor readings, to judge how noisy each sensor is (e.g. whether a Kalman filter is needed).
+     Sources: /sensors/odrive (motor driver, 20 Hz) and /fix (GPS). Separate from the motor plot page.
+     For every panel the numbers on the right are computed over the part that is visible:
+     mean, σ (standard deviation = noise when the value should be constant), peak-to-peak, sample rate.
+     Drag to look back, wheel/pinch to zoom, "Save" downloads the recording as CSV. -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:#111; color:#ddd; font:13px/1.3 -apple-system,Segoe UI,Roboto,sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 12px; background:#1b1b1b; }
+  header h1 { font-size:15px; margin:0 8px 0 0; }
+  button { padding:6px 12px; border:0; border-radius:8px; background:#333; color:#fff; font:600 13px sans-serif; cursor:pointer; }
+  button.on { background:#1565c0; }
+  button#save { background:#2e7d32; }
+  #status { color:#999; }
+  main { flex:1; display:grid; grid-template-columns:repeat(auto-fit, minmax(480px, 1fr)); grid-auto-rows:minmax(170px, 1fr);
+         gap:6px; padding:6px 12px; min-height:0; overflow:auto; }
+  .panel { display:flex; background:#1b1b1b; border-radius:8px; min-height:0; overflow:hidden; }
+  canvas { flex:1; min-width:0; touch-action:none; cursor:grab; }
+  .stats { width:150px; padding:8px 10px; border-left:1px solid #2a2a2a; font-size:12px; color:#bbb; white-space:pre; overflow:hidden; }
+  .stats b { color:#fff; }
+  footer { padding:4px 12px 8px; color:#999; }
+  @media (max-width: 520px) { main { grid-template-columns:1fr; } .stats { width:120px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>📡 Sensors</h1>
+  <button id="live" class="on">● Live</button>
+  <button id="win10">10 s</button><button id="win30" class="on">30 s</button><button id="win120">2 min</button>
+  <button id="clear">Clear</button>
+  <button id="save">💾 Save</button>
+  <span id="status">connecting…</span>
+</header>
+<main id="panels"></main>
+<footer>
+  σ = standard deviation over the visible part. While the robot stands still (or drives steadily), σ is the sensor's noise.
+  Drag sideways to look back, mouse wheel or pinch to zoom, “Live” to follow again.
+</footer>
+<script>
+(function () {
+  // ── what to show: one panel per sensor ────────────────────────────────────
+  var PANELS = [
+    {title: 'Battery voltage', unit: 'V', series: [['vbus', '#ffd54f']]},
+    {title: 'Battery current (from ODrive)', unit: 'A', series: [['ibus', '#ff8a65']]},
+    {title: 'Motor current measured – LEFT', unit: 'A', series: [['iq_l', '#ef5350']]},
+    {title: 'Motor current measured – RIGHT', unit: 'A', series: [['iq_r', '#ef5350']]},
+    {title: 'Speed from Hall sensors – LEFT', unit: 'turns/s', series: [['vel_l', '#ffffff']]},
+    {title: 'Speed from Hall sensors – RIGHT', unit: 'turns/s', series: [['vel_r', '#ffffff']]},
+    {title: 'GPS position (offset from its average)', unit: 'm', series: [['gps_e', '#81c784', 'east'], ['gps_n', '#4fc3f7', 'north']]},
+  ];
+  var MAX_POINTS = 20 * 60 * 60;   // per source, 1 hour at 20 Hz
+  // Two sources with their own clocks: ODrive samples and GPS fixes are stored separately
+  var store = {odrive: [], gps: []};
+  var sourceOf = function (key) { return key.indexOf('gps_') === 0 ? 'gps' : 'odrive'; };
+  var live = true, win = 30, viewEnd = 0, gpsOrigin = null, gpsQuality = '–';
+  var statusEl = document.getElementById('status');
+
+  var main = document.getElementById('panels');
+  PANELS.forEach(function (p) {
+    var div = document.createElement('div'); div.className = 'panel';
+    p.canvas = document.createElement('canvas'); p.stats = document.createElement('div'); p.stats.className = 'stats';
+    div.appendChild(p.canvas); div.appendChild(p.stats); main.appendChild(div);
+  });
+
+  // ── data from rosbridge ───────────────────────────────────────────────────
+  function push(list, item) { list.push(item); if (list.length > MAX_POINTS) list.shift(); }
+  function connect() {
+    var ws = new WebSocket('ws://' + location.hostname + ':9090');
+    ws.onopen = function () {
+      statusEl.textContent = 'connected';
+      ws.send(JSON.stringify({op: 'subscribe', topic: '/sensors/odrive', type: 'std_msgs/msg/String'}));
+      ws.send(JSON.stringify({op: 'subscribe', topic: '/fix', type: 'sensor_msgs/msg/NavSatFix'}));
+    };
+    ws.onmessage = function (e) {
+      var m = JSON.parse(e.data);
+      if (m.topic === '/sensors/odrive') {
+        var s = JSON.parse(m.msg.data);
+        push(store.odrive, {t: s.t, vbus: s.vbus, ibus: s.ibus, iq_l: s.left.iq, iq_r: s.right.iq,
+                            vel_l: s.left.vel, vel_r: s.right.vel, pos_l: s.left.pos, pos_r: s.right.pos});
+      } else if (m.topic === '/fix') {
+        var f = m.msg;
+        gpsQuality = ['no fix', 'fix', 'SBAS', 'GBAS/RTK'][f.status.status + 1] || String(f.status.status);
+        if (f.status.status < 0 || !isFinite(f.latitude)) return;
+        if (!gpsOrigin) gpsOrigin = {lat: f.latitude, lon: f.longitude};
+        var R = 6378137, rad = Math.PI / 180;
+        push(store.gps, {t: Date.now() / 1000,     // NavSatFix stamp may be 0, so use arrival time
+                         gps_e: (f.longitude - gpsOrigin.lon) * rad * R * Math.cos(gpsOrigin.lat * rad),
+                         gps_n: (f.latitude - gpsOrigin.lat) * rad * R, lat: f.latitude, lon: f.longitude});
+      }
+    };
+    ws.onclose = function () { statusEl.textContent = 'disconnected – retrying…'; setTimeout(connect, 2000); };
+  }
+  connect();
+
+  // ── controls (same as the motor plot page) ────────────────────────────────
+  var liveBtn = document.getElementById('live');
+  function setLive(on) { live = on; liveBtn.classList.toggle('on', on); liveBtn.textContent = on ? '● Live' : '▶ Live'; }
+  liveBtn.onclick = function () { setLive(true); };
+  [['win10', 10], ['win30', 30], ['win120', 120]].forEach(function (p) {
+    document.getElementById(p[0]).onclick = function () {
+      win = p[1];
+      ['win10', 'win30', 'win120'].forEach(function (id) { document.getElementById(id).classList.toggle('on', id === p[0]); });
+    };
+  });
+  document.getElementById('clear').onclick = function () {
+    if (confirm('Delete the recorded sensor data on this page?')) { store = {odrive: [], gps: []}; gpsOrigin = null; setLive(true); }
+  };
+  function lastT() {
+    var a = store.odrive, b = store.gps;
+    return Math.max(a.length ? a[a.length - 1].t : 0, b.length ? b[b.length - 1].t : 0);
+  }
+  function firstT() {
+    var a = store.odrive, b = store.gps, ts = [];
+    if (a.length) ts.push(a[0].t); if (b.length) ts.push(b[0].t);
+    return ts.length ? Math.min.apply(null, ts) : 0;
+  }
+  function currentEnd() { return live ? lastT() : viewEnd; }
+  function clampWin(w) { return Math.max(2, Math.min(3600, w)); }
+  function clampEnd(t) {
+    var t0 = firstT(), t1 = lastT();
+    if (t >= t1) { setLive(true); return t1; }
+    return Math.max(t0 + Math.min(win, t1 - t0), t);
+  }
+  var M = {l: 58, r: 10, t: 22, b: 20};
+  var pointers = {}, dragStart = null, pinchStart = null, hover = null;
+  PANELS.forEach(function (p) {
+    var c = p.canvas;
+    c.addEventListener('pointerdown', function (e) {
+      c.setPointerCapture(e.pointerId); pointers[e.pointerId] = e.clientX;
+      var ids = Object.keys(pointers);
+      if (ids.length === 1) dragStart = {x: e.clientX, end: currentEnd(), w: c.clientWidth - M.l - M.r};
+      if (ids.length === 2) { pinchStart = {d: Math.abs(pointers[ids[0]] - pointers[ids[1]]), win: win}; dragStart = null; }
+    });
+    c.addEventListener('pointermove', function (e) {
+      hover = {panel: p, x: e.clientX - c.getBoundingClientRect().left};
+      if (!(e.pointerId in pointers)) return;
+      pointers[e.pointerId] = e.clientX;
+      var ids = Object.keys(pointers);
+      if (ids.length === 2 && pinchStart) {
+        var d = Math.abs(pointers[ids[0]] - pointers[ids[1]]);
+        if (d > 10) win = clampWin(pinchStart.win * pinchStart.d / d);
+      } else if (dragStart) {
+        if (Math.abs(e.clientX - dragStart.x) > 3) setLive(false);
+        if (!live) viewEnd = clampEnd(dragStart.end - (e.clientX - dragStart.x) / dragStart.w * win);
+      }
+    });
+    function up(e) { delete pointers[e.pointerId]; dragStart = null; pinchStart = null; }
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    c.addEventListener('pointerleave', function () { hover = null; });
+    c.addEventListener('wheel', function (e) { e.preventDefault(); win = clampWin(win * (e.deltaY > 0 ? 1.15 : 1 / 1.15)); }, {passive: false});
+  });
+
+  // ── drawing + statistics ──────────────────────────────────────────────────
+  function lowerBound(list, t) { var lo = 0, hi = list.length; while (lo < hi) { var m = (lo + hi) >> 1; if (list[m].t < t) lo = m + 1; else hi = m; } return lo; }
+  function stats(vals) {
+    if (!vals.length) return null;
+    var n = vals.length, mean = 0, min = Infinity, max = -Infinity;
+    vals.forEach(function (v) { mean += v; if (v < min) min = v; if (v > max) max = v; }); mean /= n;
+    var sd = 0; vals.forEach(function (v) { sd += (v - mean) * (v - mean); }); sd = Math.sqrt(sd / Math.max(1, n - 1));
+    return {n: n, mean: mean, sd: sd, min: min, max: max};
+  }
+  function fmt(v) { var a = Math.abs(v); return a >= 100 ? v.toFixed(1) : a >= 1 ? v.toFixed(3) : v.toFixed(4); }
+
+  function draw(p) {
+    var c = p.canvas, dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    var g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    var pw = w - M.l - M.r, ph = h - M.t - M.b, t1 = currentEnd(), t0 = t1 - win;
+    var list = store[sourceOf(p.series[0][0])];
+    var i0 = Math.max(0, lowerBound(list, t0) - 1), i1 = Math.min(list.length, lowerBound(list, t1) + 1);
+    var pts = list.slice(i0, i1), inView = pts.filter(function (d) { return d.t >= t0 && d.t <= t1; });
+
+    // GPS: show offsets from the average of the visible part, so the noise is centred on zero
+    var offset = {};
+    p.series.forEach(function (s) {
+      offset[s[0]] = 0;
+      if (s[0].indexOf('gps_') === 0) { var st = stats(inView.map(function (d) { return d[s[0]]; })); if (st) offset[s[0]] = st.mean; }
+    });
+    var lo = Infinity, hi = -Infinity;
+    pts.forEach(function (d) { p.series.forEach(function (s) { var v = d[s[0]] - offset[s[0]]; if (v < lo) lo = v; if (v > hi) hi = v; }); });
+    if (!isFinite(lo)) { lo = -1; hi = 1; }
+    var pad = Math.max((hi - lo) * 0.1, 1e-3); lo -= pad; hi += pad;
+    function X(t) { return M.l + (t - t0) / win * pw; }
+    function Y(v) { return M.t + ph - (v - lo) / (hi - lo) * ph; }
+
+    g.strokeStyle = '#333'; g.fillStyle = '#999'; g.font = '11px sans-serif'; g.lineWidth = 1;
+    for (var k = 0; k <= 4; k++) {
+      var v = lo + (hi - lo) * k / 4, y = Y(v);
+      g.beginPath(); g.moveTo(M.l, y); g.lineTo(M.l + pw, y); g.stroke();
+      g.textAlign = 'right'; g.fillText(fmt(v), M.l - 4, y + 4);
+    }
+    var step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(function (s) { return win / s <= 6; }) || 1200;
+    g.textAlign = 'center';
+    for (var t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+      var x = X(t); g.beginPath(); g.moveTo(x, M.t); g.lineTo(x, M.t + ph); g.stroke();
+      g.fillText(new Date(t * 1000).toLocaleTimeString(), x, h - 5);
+    }
+    g.fillStyle = '#ddd'; g.font = '600 12px sans-serif'; g.textAlign = 'left';
+    g.fillText(p.title + '  [' + p.unit + ']' + (p.series.length > 1 ? '' : ''), M.l, 14);
+    if (p.series.length > 1) {
+      var lx = M.l + g.measureText(p.title + '  [' + p.unit + ']').width + 12;
+      p.series.forEach(function (s) { g.fillStyle = s[1]; g.fillText('━ ' + s[2], lx, 14); lx += g.measureText('━ ' + s[2]).width + 10; });
+    }
+    if (!live) { g.fillStyle = '#ffb74d'; g.textAlign = 'right'; g.fillText('paused', M.l + pw, 14); }
+
+    g.save(); g.beginPath(); g.rect(M.l, M.t, pw, ph); g.clip();
+    p.series.forEach(function (s) {
+      g.strokeStyle = s[1]; g.fillStyle = s[1]; g.lineWidth = 1.3; g.beginPath();
+      pts.forEach(function (d, i) { var x = X(d.t), y = Y(d[s[0]] - offset[s[0]]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.stroke();
+      if (sourceOf(s[0]) === 'gps') pts.forEach(function (d) { g.beginPath(); g.arc(X(d.t), Y(d[s[0]] - offset[s[0]]), 2, 0, 7); g.fill(); });
+    });
+    g.restore();
+
+    if (hover && hover.panel === p && hover.x >= M.l && hover.x <= M.l + pw && list.length) {
+      var th = t0 + (hover.x - M.l) / pw * win, d = list[Math.min(list.length - 1, lowerBound(list, th))];
+      g.strokeStyle = '#777'; g.beginPath(); g.moveTo(hover.x, M.t); g.lineTo(hover.x, M.t + ph); g.stroke();
+      var txt = new Date(d.t * 1000).toLocaleTimeString() + '  ' + p.series.map(function (s) {
+        return (s[2] ? s[2] + ' ' : '') + fmt(d[s[0]] - offset[s[0]]); }).join('  ') + ' ' + p.unit;
+      g.font = '12px sans-serif'; var tw = g.measureText(txt).width + 12, bx = Math.min(hover.x + 8, M.l + pw - tw);
+      g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(bx, M.t + 4, tw, 20); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(txt, bx + 6, M.t + 18);
+    }
+
+    // statistics of the visible part
+    var lines = [];
+    p.series.forEach(function (s) {
+      var st = stats(inView.map(function (d) { return d[s[0]]; }));
+      if (p.series.length > 1) lines.push('<b style="color:' + s[1] + '">' + s[2] + '</b>');
+      if (!st) { lines.push('no data'); return; }
+      var isGps = sourceOf(s[0]) === 'gps';
+      lines.push((isGps ? '' : 'mean  ' + fmt(st.mean) + '\n') +
+                 '<b>σ     ' + fmt(st.sd) + '</b>\n' +
+                 'p-p   ' + fmt(st.max - st.min));
+    });
+    var span = inView.length > 1 ? inView[inView.length - 1].t - inView[0].t : 0;
+    lines.push('rate  ' + (span > 0 ? ((inView.length - 1) / span).toFixed(1) + ' Hz' : '–') + '\nn     ' + inView.length);
+    if (sourceOf(p.series[0][0]) === 'gps') lines.push('fix   ' + gpsQuality);
+    p.stats.innerHTML = lines.join('\n');
+  }
+  (function loop() { PANELS.forEach(draw); requestAnimationFrame(loop); })();
+
+  // ── save: one CSV per source (different sample times) ─────────────────────
+  function download(name, text) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/csv'})); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  document.getElementById('save').onclick = function () {
+    if (!store.odrive.length && !store.gps.length) { alert('Nothing recorded yet.'); return; }
+    var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    if (store.odrive.length) download('sensors_odrive_' + stamp + '.csv',
+      ['time_s,battery_V,battery_A,left_motor_current_A,right_motor_current_A,left_speed_turns_s,right_speed_turns_s,left_position_turns,right_position_turns']
+      .concat(store.odrive.map(function (d) { return [d.t, d.vbus, d.ibus, d.iq_l, d.iq_r, d.vel_l, d.vel_r, d.pos_l, d.pos_r].join(','); })).join('\n'));
+    if (store.gps.length) setTimeout(function () { download('sensors_gps_' + stamp + '.csv',
+      ['time_s,latitude,longitude,east_m,north_m']
+      .concat(store.gps.map(function (d) { return [d.t, d.lat, d.lon, d.gps_e, d.gps_n].join(','); })).join('\n')); }, 300);
+  };
+})();
+</script>
+</body>
+</html>

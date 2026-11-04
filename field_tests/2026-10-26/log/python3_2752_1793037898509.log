@@ -1,0 +1,12 @@
+[INFO] [1793037898.653143464] [rosbag2_recorder]: Press SPACE for pausing/resuming
+[INFO] [1793037898.664536501] [rosbag2_storage]: Opened database '/root/aditya_ws/bags/square_1/square_1_0.db3' for READ_WRITE.
+[INFO] [1793037898.674672580] [rosbag2_recorder]: Listening for topics...
+[INFO] [1793037898.675761304] [rosbag2_recorder]: Event publisher thread: Starting
+[INFO] [1793037898.700191896] [rosbag2_recorder]: Subscribed to topic '/odom'
+[INFO] [1793037898.713790299] [rosbag2_recorder]: Subscribed to topic '/fix'
+[WARN] [1793037898.715229084] [ROSBAG2_TRANSPORT]: Some, but not all, publishers on topic "/emergency_stop" are offering RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL. Falling back to RMW_QOS_POLICY_DURABILITY_VOLATILE as it will connect to all publishers. Previously-published latched messages will not be retrieved.
+[INFO] [1793037898.721396004] [rosbag2_recorder]: Subscribed to topic '/emergency_stop'
+[INFO] [1793037898.727256771] [rosbag2_recorder]: Subscribed to topic '/cmd_vel'
+[INFO] [1793037898.727476568] [rosbag2_recorder]: Recording...
+[INFO] [1793037898.729641569] [rosbag2_recorder]: All requested topics are subscribed. Stopping discovery...
+[WARN] [1793038169.050773923] [rosbag2_recorder]: New publisher discovered on topic '/cmd_vel', offering incompatible QoS. No messages will be sent to it. Last incompatible policy: DURABILITY_QOS_POLICY

@@ -1,0 +1,4 @@
+[INFO] [1793037018.888606977] [robot_brain_bridge]: ESP32 enabled (gpio50=1, gpio216=1)
+[INFO] [1793037018.910726422] [robot_brain_bridge]: Reading Robot Brain on /dev/ttyTHS1 @ 115200, timeout 0.5s
+[WARN] [1793037018.962023193] [robot_brain_bridge]: E-STOP ACTIVE (no data from Robot Brain)
+[INFO] [1793037024.311802620] [robot_brain_bridge]: E-stop released

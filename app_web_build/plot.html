@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Friend – Motor Plot</title>
+<!-- Live motor plot from /odrive/telemetry (motor driver, 20 Hz) via rosbridge on port 9090.
+     Everything since the page was opened is kept in memory; drag to look back, wheel/pinch to zoom,
+     "Save" downloads the recording as CSV plus a picture of the current view.
+     No external libraries, so it also works on the robot hotspot without internet. -->
+<style>
+  :root { --bg:#111; --panel:#1b1b1b; --grid:#333; --text:#ddd; --muted:#999; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font:13px/1.3 -apple-system,Segoe UI,Roboto,sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 12px; background:var(--panel); }
+  header h1 { font-size:15px; margin:0 8px 0 0; }
+  button { padding:6px 12px; border:0; border-radius:8px; background:#333; color:#fff; font:600 13px sans-serif; cursor:pointer; }
+  button.on { background:#1565c0; }
+  button#save { background:#2e7d32; }
+  #status { color:var(--muted); }
+  #gains { color:var(--muted); margin-left:auto; }
+  main { flex:1; display:flex; flex-direction:column; gap:6px; padding:6px 12px 4px; min-height:0; }
+  canvas { flex:1; width:100%; min-height:0; background:var(--panel); border-radius:8px; touch-action:none; cursor:grab; }
+  canvas.drag { cursor:grabbing; }
+  footer { padding:4px 12px 8px; color:var(--muted); }
+  .k { display:inline-block; margin-right:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Motor plot</h1>
+  <button id="live" class="on">● Live</button>
+  <button id="win10">10 s</button><button id="win30" class="on">30 s</button><button id="win120">2 min</button>
+  <button id="clear">Clear</button>
+  <button id="save">💾 Save</button>
+  <span id="status">connecting…</span>
+  <span id="gains">Gains: –</span>
+</header>
+<main>
+  <canvas id="c-left"></canvas>
+  <canvas id="c-right"></canvas>
+</main>
+<footer>
+  <span class="k" style="color:#90caf9">━ speed wanted</span>
+  <span class="k" style="color:#fff">━ speed actual</span> (turns/s, left scale)
+  &nbsp; <span class="k" style="color:#ffb74d">┅ current wanted</span>
+  <span class="k" style="color:#ef5350">━ current measured</span> (A, right scale)
+  &nbsp; · Drag sideways to look back, mouse wheel or pinch to zoom, “Live” to follow again.
+</footer>
+<script>
+(function () {
+  var MAX_POINTS = 20 * 60 * 60;          // 1 hour at 20 Hz, then the oldest points are dropped
+  var data = [], live = true, win = 30, viewEnd = 0, hoverX = null;
+  var statusEl = document.getElementById('status'), gainsEl = document.getElementById('gains');
+  var canvases = [document.getElementById('c-left'), document.getElementById('c-right')];
+  var sides = ['left', 'right'];
+
+  // ── data from rosbridge ───────────────────────────────────────────────────
+  function connect() {
+    var ws = new WebSocket('ws://' + location.hostname + ':9090');
+    ws.onopen = function () {
+      statusEl.textContent = 'connected';
+      ws.send(JSON.stringify({op: 'subscribe', topic: '/odrive/telemetry', type: 'std_msgs/msg/String'}));
+    };
+    ws.onmessage = function (e) {
+      var s = JSON.parse(JSON.parse(e.data).msg.data);
+      data.push(s);
+      if (data.length > MAX_POINTS) data.shift();
+      if (s.gains) gainsEl.textContent =
+        'Gains  L: ' + s.gains.left.vel_gain + ' / ' + s.gains.left.vel_integrator_gain +
+        '   R: ' + s.gains.right.vel_gain + ' / ' + s.gains.right.vel_integrator_gain + '  (vel / integrator)';
+    };
+    ws.onclose = function () { statusEl.textContent = 'disconnected – retrying…'; setTimeout(connect, 2000); };
+  }
+  connect();
+
+  // ── controls ──────────────────────────────────────────────────────────────
+  var liveBtn = document.getElementById('live');
+  function setLive(on) { live = on; liveBtn.classList.toggle('on', on); liveBtn.textContent = on ? '● Live' : '▶ Live'; }
+  liveBtn.onclick = function () { setLive(true); };
+  [['win10', 10], ['win30', 30], ['win120', 120]].forEach(function (p) {
+    document.getElementById(p[0]).onclick = function () {
+      win = p[1];
+      ['win10', 'win30', 'win120'].forEach(function (id) { document.getElementById(id).classList.toggle('on', id === p[0]); });
+    };
+  });
+  document.getElementById('clear').onclick = function () {
+    if (confirm('Delete the recorded data on this page?')) { data = []; setLive(true); }
+  };
+
+  // Drag to pan, wheel / pinch to zoom
+  var pointers = {}, dragStart = null, pinchStart = null;
+  canvases.forEach(function (c) {
+    c.addEventListener('pointerdown', function (e) {
+      c.setPointerCapture(e.pointerId); pointers[e.pointerId] = e.clientX;
+      var ids = Object.keys(pointers);
+      if (ids.length === 1) { dragStart = {x: e.clientX, end: currentEnd()}; c.classList.add('drag'); }
+      if (ids.length === 2) { pinchStart = {d: Math.abs(pointers[ids[0]] - pointers[ids[1]]), win: win}; dragStart = null; }
+    });
+    c.addEventListener('pointermove', function (e) {
+      var r = c.getBoundingClientRect(); hoverX = e.clientX - r.left;
+      if (!(e.pointerId in pointers)) return;
+      pointers[e.pointerId] = e.clientX;
+      var ids = Object.keys(pointers);
+      if (ids.length === 2 && pinchStart) {
+        var d = Math.abs(pointers[ids[0]] - pointers[ids[1]]);
+        if (d > 10) win = clampWin(pinchStart.win * pinchStart.d / d);
+      } else if (dragStart) {
+        var pw = plotWidth(c), dt = (e.clientX - dragStart.x) / pw * win;
+        if (Math.abs(e.clientX - dragStart.x) > 3) setLive(false);
+        if (!live) viewEnd = clampEnd(dragStart.end - dt);
+      }
+    });
+    function up(e) { delete pointers[e.pointerId]; dragStart = null; pinchStart = null; c.classList.remove('drag'); }
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    c.addEventListener('pointerleave', function () { hoverX = null; });
+    c.addEventListener('wheel', function (e) {
+      e.preventDefault(); win = clampWin(win * (e.deltaY > 0 ? 1.15 : 1 / 1.15));
+    }, {passive: false});
+  });
+  function clampWin(w) { return Math.max(2, Math.min(3600, w)); }
+  function lastT() { return data.length ? data[data.length - 1].t : 0; }
+  function currentEnd() { return live ? lastT() : viewEnd; }
+  function clampEnd(t) {
+    if (!data.length) return t;
+    var t0 = data[0].t, t1 = lastT();
+    if (t >= t1) { setLive(true); return t1; }
+    return Math.max(t0 + Math.min(win, t1 - t0), t);
+  }
+  var M = {l: 54, r: 54, t: 22, b: 22};
+  function plotWidth(c) { return c.clientWidth - M.l - M.r; }
+
+  // ── drawing ───────────────────────────────────────────────────────────────
+  function lowerBound(t) { var lo = 0, hi = data.length; while (lo < hi) { var m = (lo + hi) >> 1; if (data[m].t < t) lo = m + 1; else hi = m; } return lo; }
+  function niceMax(v, step) { return Math.max(step, Math.ceil(v / step) * step); }
+
+  function draw(c, side) {
+    var dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    var g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    var pw = w - M.l - M.r, ph = h - M.t - M.b;
+    var t1 = currentEnd(), t0 = t1 - win;
+    var i0 = Math.max(0, lowerBound(t0) - 1), i1 = Math.min(data.length, lowerBound(t1) + 1);
+    var pts = data.slice(i0, i1);
+
+    // scales from the visible data
+    var vMax = 0, iMax = 0;
+    pts.forEach(function (d) { var a = d[side];
+      vMax = Math.max(vMax, Math.abs(a.cmd), Math.abs(a.vel)); iMax = Math.max(iMax, Math.abs(a.iq), Math.abs(a.iq_set)); });
+    vMax = niceMax(vMax * 1.1, 0.2); iMax = niceMax(iMax * 1.1, 2);
+    function X(t) { return M.l + (t - t0) / win * pw; }
+    function Yv(v) { return M.t + ph / 2 - v / vMax * ph / 2; }
+    function Yi(v) { return M.t + ph / 2 - v / iMax * ph / 2; }
+
+    // grid + labels
+    g.strokeStyle = '#333'; g.lineWidth = 1; g.fillStyle = '#999'; g.font = '11px sans-serif';
+    for (var k = -2; k <= 2; k++) {
+      var y = M.t + ph / 2 - k * ph / 4;
+      g.beginPath(); g.moveTo(M.l, y); g.lineTo(M.l + pw, y); g.stroke();
+      g.textAlign = 'right'; g.fillText((vMax * k / 2).toFixed(2), M.l - 5, y + 4);
+      g.textAlign = 'left';  g.fillText((iMax * k / 2).toFixed(1) + ' A', M.l + pw + 5, y + 4);
+    }
+    var step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(function (s) { return win / s <= 8; }) || 1200;
+    g.textAlign = 'center';
+    for (var t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+      var x = X(t); g.beginPath(); g.moveTo(x, M.t); g.lineTo(x, M.t + ph); g.stroke();
+      g.fillText(new Date(t * 1000).toLocaleTimeString(), x, h - 6);
+    }
+    g.fillStyle = '#ddd'; g.font = '600 13px sans-serif'; g.textAlign = 'left';
+    g.fillText(side === 'left' ? 'LEFT track (axis 0)' : 'RIGHT track (axis 1)', M.l, 15);
+    if (!live) { g.fillStyle = '#ffb74d'; g.textAlign = 'right'; g.fillText('paused – looking back', M.l + pw, 15); }
+    if (!pts.length) { g.fillStyle = '#777'; g.textAlign = 'center'; g.fillText('no data yet', M.l + pw / 2, M.t + ph / 2 - 8); return; }
+
+    // lines
+    g.save(); g.beginPath(); g.rect(M.l, M.t, pw, ph); g.clip();
+    function line(key, Y, color, dash, width) {
+      g.strokeStyle = color; g.lineWidth = width || 1.6; g.setLineDash(dash || []); g.beginPath();
+      pts.forEach(function (d, i) { var x = X(d.t), y = Y(d[side][key]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.stroke(); g.setLineDash([]);
+    }
+    line('iq_set', Yi, '#ffb74d', [5, 4]);
+    line('iq', Yi, '#ef5350');
+    line('cmd', Yv, '#90caf9', null, 2.2);
+    line('vel', Yv, '#ffffff');
+    g.restore();
+
+    // value readout under the mouse
+    if (hoverX !== null && hoverX >= M.l && hoverX <= M.l + pw) {
+      var th = t0 + (hoverX - M.l) / pw * win, d = data[Math.min(data.length - 1, lowerBound(th))], a = d[side];
+      g.strokeStyle = '#777'; g.beginPath(); g.moveTo(hoverX, M.t); g.lineTo(hoverX, M.t + ph); g.stroke();
+      var txt = new Date(d.t * 1000).toLocaleTimeString() + '   speed ' + a.cmd.toFixed(2) + ' → ' + a.vel.toFixed(2) +
+                '   current ' + a.iq_set.toFixed(1) + ' → ' + a.iq.toFixed(1) + ' A';
+      g.font = '12px sans-serif'; var tw = g.measureText(txt).width + 12, bx = Math.min(hoverX + 8, M.l + pw - tw);
+      g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(bx, M.t + 4, tw, 20);
+      g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(txt, bx + 6, M.t + 18);
+    }
+  }
+  (function loop() { canvases.forEach(function (c, i) { draw(c, sides[i]); }); requestAnimationFrame(loop); })();
+
+  // ── save: CSV of everything recorded + PNG of the current view ─────────────
+  function download(name, blob) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  document.getElementById('save').onclick = function () {
+    if (!data.length) { alert('Nothing recorded yet.'); return; }
+    var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    var rows = ['time_s,left_speed_wanted,left_speed_actual,left_current_wanted_A,left_current_A,' +
+                'right_speed_wanted,right_speed_actual,right_current_wanted_A,right_current_A,' +
+                'left_vel_gain,left_integrator_gain,right_vel_gain,right_integrator_gain'];
+    data.forEach(function (d) {
+      var L = d.left, R = d.right, G = d.gains || {left: {}, right: {}};
+      rows.push([d.t, L.cmd, L.vel, L.iq_set, L.iq, R.cmd, R.vel, R.iq_set, R.iq,
+                 G.left.vel_gain, G.left.vel_integrator_gain, G.right.vel_gain, G.right.vel_integrator_gain].join(','));
+    });
+    download('motor_plot_' + stamp + '.csv', new Blob([rows.join('\n')], {type: 'text/csv'}));
+    // picture: both panels stacked, as currently shown
+    var out = document.createElement('canvas'), a0 = canvases[0], a1 = canvases[1];
+    out.width = a0.width; out.height = a0.height + a1.height;
+    var g = out.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, out.width, out.height);
+    g.drawImage(a0, 0, 0); g.drawImage(a1, 0, a0.height);
+    out.toBlob(function (b) { download('motor_plot_' + stamp + '.png', b); });
+  };
+})();
+</script>
+</body>
+</html>

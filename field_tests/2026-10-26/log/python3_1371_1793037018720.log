@@ -1,0 +1,755 @@
+[INFO] [1793037019.221968723] [gps_reader]: Connected to /dev/serial/by-id/usb-Septentrio_Septentrio_USB_Device_3638167-if02
+[INFO] [1793037019.325577230] [gps_reader]: No GPS fix yet…
+[INFO] [1793037024.425209314] [gps_reader]: No GPS fix yet…
+[INFO] [1793037030.425243720] [gps_reader]: No GPS fix yet…
+[INFO] [1793037036.425167714] [gps_reader]: No GPS fix yet…
+[INFO] [1793037041.425195781] [gps_reader]: No GPS fix yet…
+[INFO] [1793037046.425207776] [gps_reader]: No GPS fix yet…
+[INFO] [1793037052.425190893] [gps_reader]: No GPS fix yet…
+[INFO] [1793037058.425225650] [gps_reader]: No GPS fix yet…
+[INFO] [1793037064.425242621] [gps_reader]: No GPS fix yet…
+[INFO] [1793037070.425199260] [gps_reader]: No GPS fix yet…
+[INFO] [1793037076.425181820] [gps_reader]: No GPS fix yet…
+[INFO] [1793037082.425135723] [gps_reader]: No GPS fix yet…
+[INFO] [1793037087.425141976] [gps_reader]: No GPS fix yet…
+[INFO] [1793037092.425174575] [gps_reader]: No GPS fix yet…
+[INFO] [1793037098.425147945] [gps_reader]: No GPS fix yet…
+[INFO] [1793037103.425218484] [gps_reader]: No GPS fix yet…
+[INFO] [1793037109.425170897] [gps_reader]: No GPS fix yet…
+[INFO] [1793037115.425106495] [gps_reader]: No GPS fix yet…
+[INFO] [1793037121.425319194] [gps_reader]: No GPS fix yet…
+[INFO] [1793037127.425133411] [gps_reader]: No GPS fix yet…
+[INFO] [1793037133.425170984] [gps_reader]: No GPS fix yet…
+[INFO] [1793037138.425197600] [gps_reader]: No GPS fix yet…
+[INFO] [1793037144.425064302] [gps_reader]: No GPS fix yet…
+[INFO] [1793037149.425087698] [gps_reader]: No GPS fix yet…
+[INFO] [1793037155.425157867] [gps_reader]: No GPS fix yet…
+[INFO] [1793037161.425159527] [gps_reader]: No GPS fix yet…
+[INFO] [1793037167.425367371] [gps_reader]: No GPS fix yet…
+[INFO] [1793037173.425132434] [gps_reader]: No GPS fix yet…
+[INFO] [1793037179.425137751] [gps_reader]: No GPS fix yet…
+[INFO] [1793037185.425129831] [gps_reader]: No GPS fix yet…
+[INFO] [1793037190.429153717] [gps_reader]: No GPS fix yet…
+[INFO] [1793037196.425103916] [gps_reader]: No GPS fix yet…
+[INFO] [1793037202.425157307] [gps_reader]: No GPS fix yet…
+[INFO] [1793037208.425114396] [gps_reader]: No GPS fix yet…
+[INFO] [1793037214.425081385] [gps_reader]: No GPS fix yet…
+[INFO] [1793037220.425101871] [gps_reader]: No GPS fix yet…
+[INFO] [1793037225.425110093] [gps_reader]: No GPS fix yet…
+[INFO] [1793037230.425317316] [gps_reader]: No GPS fix yet…
+[INFO] [1793037236.425146090] [gps_reader]: No GPS fix yet…
+[INFO] [1793037241.425182807] [gps_reader]: No GPS fix yet…
+[INFO] [1793037247.425073138] [gps_reader]: No GPS fix yet…
+[INFO] [1793037252.425097950] [gps_reader]: No GPS fix yet…
+[INFO] [1793037257.425148538] [gps_reader]: No GPS fix yet…
+[INFO] [1793037262.425186152] [gps_reader]: No GPS fix yet…
+[INFO] [1793037268.425113587] [gps_reader]: No GPS fix yet…
+[INFO] [1793037274.425180841] [gps_reader]: No GPS fix yet…
+[INFO] [1793037280.425005827] [gps_reader]: No GPS fix yet…
+[INFO] [1793037285.425101889] [gps_reader]: No GPS fix yet…
+[INFO] [1793037291.425137522] [gps_reader]: No GPS fix yet…
+[INFO] [1793037297.425150217] [gps_reader]: No GPS fix yet…
+[INFO] [1793037302.425187462] [gps_reader]: No GPS fix yet…
+[INFO] [1793037308.425184820] [gps_reader]: No GPS fix yet…
+[INFO] [1793037313.425257169] [gps_reader]: No GPS fix yet…
+[INFO] [1793037319.424884191] [gps_reader]: No GPS fix yet…
+[INFO] [1793037324.425097066] [gps_reader]: No GPS fix yet…
+[INFO] [1793037330.425214707] [gps_reader]: No GPS fix yet…
+[INFO] [1793037336.425082021] [gps_reader]: No GPS fix yet…
+[INFO] [1793037341.425164696] [gps_reader]: No GPS fix yet…
+[INFO] [1793037346.425177276] [gps_reader]: No GPS fix yet…
+[INFO] [1793037352.424958909] [gps_reader]: No GPS fix yet…
+[INFO] [1793037357.425147237] [gps_reader]: No GPS fix yet…
+[INFO] [1793037363.425125749] [gps_reader]: No GPS fix yet…
+[INFO] [1793037368.425222013] [gps_reader]: No GPS fix yet…
+[INFO] [1793037374.425052767] [gps_reader]: No GPS fix yet…
+[INFO] [1793037380.425162223] [gps_reader]: No GPS fix yet…
+[INFO] [1793037385.425261956] [gps_reader]: No GPS fix yet…
+[INFO] [1793037391.424860999] [gps_reader]: No GPS fix yet…
+[INFO] [1793037396.425094045] [gps_reader]: No GPS fix yet…
+[INFO] [1793037402.425155037] [gps_reader]: No GPS fix yet…
+[INFO] [1793037408.424940145] [gps_reader]: No GPS fix yet…
+[INFO] [1793037413.425103027] [gps_reader]: No GPS fix yet…
+[INFO] [1793037418.425201345] [gps_reader]: No GPS fix yet…
+[INFO] [1793037424.425174982] [gps_reader]: No GPS fix yet…
+[INFO] [1793037429.425177555] [gps_reader]: No GPS fix yet…
+[INFO] [1793037435.424922568] [gps_reader]: No GPS fix yet…
+[INFO] [1793037440.425174873] [gps_reader]: No GPS fix yet…
+[INFO] [1793037445.425183136] [gps_reader]: No GPS fix yet…
+[INFO] [1793037450.425734759] [gps_reader]: No GPS fix yet…
+[INFO] [1793037456.425144755] [gps_reader]: No GPS fix yet…
+[INFO] [1793037462.425675054] [gps_reader]: No GPS fix yet…
+[INFO] [1793037468.424926059] [gps_reader]: No GPS fix yet…
+[INFO] [1793037473.425030146] [gps_reader]: No GPS fix yet…
+[INFO] [1793037478.425217255] [gps_reader]: No GPS fix yet…
+[INFO] [1793037484.425349709] [gps_reader]: No GPS fix yet…
+[INFO] [1793037490.425223104] [gps_reader]: No GPS fix yet…
+[INFO] [1793037495.425481956] [gps_reader]: No GPS fix yet…
+[INFO] [1793037501.425124478] [gps_reader]: No GPS fix yet…
+[INFO] [1793037507.425134193] [gps_reader]: No GPS fix yet…
+[INFO] [1793037513.424834946] [gps_reader]: No GPS fix yet…
+[INFO] [1793037518.425124127] [gps_reader]: No GPS fix yet…
+[INFO] [1793037524.425119834] [gps_reader]: No GPS fix yet…
+[INFO] [1793037530.425094120] [gps_reader]: No GPS fix yet…
+[INFO] [1793037535.425427461] [gps_reader]: No GPS fix yet…
+[INFO] [1793037541.425072729] [gps_reader]: No GPS fix yet…
+[INFO] [1793037546.425212722] [gps_reader]: No GPS fix yet…
+[INFO] [1793037551.425442242] [gps_reader]: No GPS fix yet…
+[INFO] [1793037557.425223364] [gps_reader]: No GPS fix yet…
+[INFO] [1793037563.425321625] [gps_reader]: No GPS fix yet…
+[INFO] [1793037568.425607373] [gps_reader]: No GPS fix yet…
+[INFO] [1793037574.424944783] [gps_reader]: No GPS fix yet…
+[INFO] [1793037579.425110294] [gps_reader]: No GPS fix yet…
+[INFO] [1793037584.425680380] [gps_reader]: No GPS fix yet…
+[INFO] [1793037590.425007750] [gps_reader]: No GPS fix yet…
+[INFO] [1793037595.425119662] [gps_reader]: No GPS fix yet…
+[INFO] [1793037601.424910624] [gps_reader]: No GPS fix yet…
+[INFO] [1793037606.425105291] [gps_reader]: No GPS fix yet…
+[INFO] [1793037611.425264601] [gps_reader]: No GPS fix yet…
+[INFO] [1793037617.425427058] [gps_reader]: No GPS fix yet…
+[INFO] [1793037623.425132823] [gps_reader]: No GPS fix yet…
+[INFO] [1793037628.425163538] [gps_reader]: No GPS fix yet…
+[INFO] [1793037634.425398773] [gps_reader]: No GPS fix yet…
+[INFO] [1793037639.425547686] [gps_reader]: No GPS fix yet…
+[INFO] [1793037645.425694748] [gps_reader]: No GPS fix yet…
+[INFO] [1793037651.425165206] [gps_reader]: No GPS fix yet…
+[INFO] [1793037657.425955583] [gps_reader]: No GPS fix yet…
+[INFO] [1793037663.425340864] [gps_reader]: No GPS fix yet…
+[INFO] [1793037669.425746282] [gps_reader]: No GPS fix yet…
+[INFO] [1793037674.425782333] [gps_reader]: No GPS fix yet…
+[INFO] [1793037680.425432620] [gps_reader]: No GPS fix yet…
+[INFO] [1793037685.425660619] [gps_reader]: No GPS fix yet…
+[INFO] [1793037691.424846541] [gps_reader]: No GPS fix yet…
+[INFO] [1793037696.425111454] [gps_reader]: No GPS fix yet…
+[INFO] [1793037702.425067082] [gps_reader]: No GPS fix yet…
+[INFO] [1793037708.424784376] [gps_reader]: No GPS fix yet…
+[INFO] [1793037713.425142392] [gps_reader]: No GPS fix yet…
+[INFO] [1793037718.425383959] [gps_reader]: No GPS fix yet…
+[INFO] [1793037724.425114655] [gps_reader]: No GPS fix yet…
+[INFO] [1793037729.426659538] [gps_reader]: No GPS fix yet…
+[INFO] [1793037735.425234185] [gps_reader]: No GPS fix yet…
+[INFO] [1793037741.425127872] [gps_reader]: No GPS fix yet…
+[INFO] [1793037746.425270605] [gps_reader]: No GPS fix yet…
+[INFO] [1793037752.425132948] [gps_reader]: No GPS fix yet…
+[INFO] [1793037757.425210368] [gps_reader]: No GPS fix yet…
+[INFO] [1793037763.025139243] [gps_reader]: No GPS fix yet…
+[INFO] [1793037768.025351460] [gps_reader]: No GPS fix yet…
+[INFO] [1793037774.025484357] [gps_reader]: No GPS fix yet…
+[INFO] [1793037780.025128219] [gps_reader]: No GPS fix yet…
+[INFO] [1793037781.025953283] [gps_reader]: GPS fix (quality 1) → lat 50.0456361, lon 10.2209724
+[INFO] [1793037783.025884984] [gps_reader]: GPS fix (quality 1) → lat 50.0455290, lon 10.2204306
+[INFO] [1793037785.025800423] [gps_reader]: GPS fix (quality 1) → lat 50.0455159, lon 10.2203499
+[INFO] [1793037786.025929868] [gps_reader]: GPS fix (quality 1) → lat 50.0455130, lon 10.2203313
+[INFO] [1793037788.026105114] [gps_reader]: GPS fix (quality 1) → lat 50.0455111, lon 10.2203199
+[INFO] [1793037790.025881693] [gps_reader]: GPS fix (quality 1) → lat 50.0456371, lon 10.2211004
+[INFO] [1793037792.026039521] [gps_reader]: GPS fix (quality 1) → lat 50.0456411, lon 10.2211223
+[INFO] [1793037794.026104836] [gps_reader]: GPS fix (quality 1) → lat 50.0456422, lon 10.2211280
+[INFO] [1793037796.025875290] [gps_reader]: GPS fix (quality 1) → lat 50.0456427, lon 10.2211304
+[INFO] [1793037798.025814956] [gps_reader]: GPS fix (quality 1) → lat 50.0456432, lon 10.2211316
+[INFO] [1793037799.025815600] [gps_reader]: GPS fix (quality 1) → lat 50.0456434, lon 10.2211321
+[INFO] [1793037800.026309002] [gps_reader]: GPS fix (quality 1) → lat 50.0456436, lon 10.2211325
+[INFO] [1793037802.025828743] [gps_reader]: GPS fix (quality 1) → lat 50.0456437, lon 10.2211331
+[INFO] [1793037804.025712754] [gps_reader]: GPS fix (quality 1) → lat 50.0456438, lon 10.2211337
+[INFO] [1793037805.025915446] [gps_reader]: GPS fix (quality 1) → lat 50.0456441, lon 10.2211353
+[INFO] [1793037806.026179010] [gps_reader]: GPS fix (quality 1) → lat 50.0456448, lon 10.2211389
+[INFO] [1793037808.025956386] [gps_reader]: GPS fix (quality 1) → lat 50.0456456, lon 10.2211431
+[INFO] [1793037809.026318293] [gps_reader]: GPS fix (quality 1) → lat 50.0456457, lon 10.2211440
+[INFO] [1793037811.025803070] [gps_reader]: GPS fix (quality 1) → lat 50.0456458, lon 10.2211451
+[INFO] [1793037812.025850809] [gps_reader]: GPS fix (quality 1) → lat 50.0456459, lon 10.2211454
+[INFO] [1793037814.025813424] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211458
+[INFO] [1793037815.025865857] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211458
+[INFO] [1793037816.025984944] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211461
+[INFO] [1793037818.025884157] [gps_reader]: GPS fix (quality 1) → lat 50.0456463, lon 10.2211465
+[INFO] [1793037820.025803624] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211469
+[INFO] [1793037821.026006909] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211470
+[INFO] [1793037822.026204762] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211471
+[INFO] [1793037824.025864051] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211471
+[INFO] [1793037825.025954826] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211470
+[INFO] [1793037826.026317521] [gps_reader]: GPS fix (quality 1) → lat 50.0456465, lon 10.2211470
+[INFO] [1793037828.025846325] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211468
+[INFO] [1793037829.025848706] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211468
+[INFO] [1793037831.025786131] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211468
+[INFO] [1793037833.025798135] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211469
+[INFO] [1793037834.026513482] [gps_reader]: GPS fix (quality 1) → lat 50.0456463, lon 10.2211469
+[INFO] [1793037836.026054554] [gps_reader]: GPS fix (quality 1) → lat 50.0456463, lon 10.2211469
+[INFO] [1793037838.025882087] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211468
+[INFO] [1793037839.025914949] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211467
+[INFO] [1793037841.025681769] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211467
+[INFO] [1793037842.025863603] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211467
+[INFO] [1793037844.025798467] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211467
+[INFO] [1793037845.025838275] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211467
+[INFO] [1793037846.025911507] [gps_reader]: GPS fix (quality 1) → lat 50.0456463, lon 10.2211468
+[INFO] [1793037848.025868551] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211470
+[INFO] [1793037850.025633502] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211470
+[INFO] [1793037851.026041724] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211471
+[INFO] [1793037853.025972950] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211472
+[INFO] [1793037855.025826566] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211473
+[INFO] [1793037856.025950753] [gps_reader]: GPS fix (quality 1) → lat 50.0456461, lon 10.2211473
+[INFO] [1793037858.025805276] [gps_reader]: GPS fix (quality 1) → lat 50.0456462, lon 10.2211474
+[INFO] [1793037860.025547501] [gps_reader]: GPS fix (quality 1) → lat 50.0456463, lon 10.2211475
+[INFO] [1793037861.025607087] [gps_reader]: GPS fix (quality 1) → lat 50.0456463, lon 10.2211475
+[INFO] [1793037862.026573817] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211476
+[INFO] [1793037864.025798680] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211477
+[INFO] [1793037866.026343678] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211478
+[INFO] [1793037868.025838908] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211477
+[INFO] [1793037870.025816804] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211478
+[INFO] [1793037871.026248607] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211477
+[INFO] [1793037873.025771828] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211477
+[INFO] [1793037874.026074942] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211477
+[INFO] [1793037876.025794233] [gps_reader]: GPS fix (quality 1) → lat 50.0456463, lon 10.2211476
+[INFO] [1793037878.025907179] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211476
+[INFO] [1793037879.025944022] [gps_reader]: GPS fix (quality 1) → lat 50.0456464, lon 10.2211476
+[INFO] [1793037881.026003137] [gps_reader]: GPS fix (quality 1) → lat 50.0456465, lon 10.2211476
+[INFO] [1793037883.025876830] [gps_reader]: GPS fix (quality 1) → lat 50.0456466, lon 10.2211476
+[INFO] [1793037885.025786201] [gps_reader]: GPS fix (quality 1) → lat 50.0456466, lon 10.2211477
+[INFO] [1793037886.025963372] [gps_reader]: GPS fix (quality 1) → lat 50.0456467, lon 10.2211477
+[INFO] [1793037888.025852665] [gps_reader]: GPS fix (quality 1) → lat 50.0456467, lon 10.2211475
+[INFO] [1793037889.026380222] [gps_reader]: GPS fix (quality 1) → lat 50.0456468, lon 10.2211474
+[INFO] [1793037891.025764684] [gps_reader]: GPS fix (quality 1) → lat 50.0456469, lon 10.2211473
+[INFO] [1793037892.025856515] [gps_reader]: GPS fix (quality 1) → lat 50.0456469, lon 10.2211472
+[INFO] [1793037893.026358031] [gps_reader]: GPS fix (quality 1) → lat 50.0456470, lon 10.2211471
+[INFO] [1793037895.025782808] [gps_reader]: GPS fix (quality 1) → lat 50.0456471, lon 10.2211470
+[INFO] [1793037896.025866670] [gps_reader]: GPS fix (quality 1) → lat 50.0456472, lon 10.2211470
+[INFO] [1793037898.025594399] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211469
+[INFO] [1793037899.026012033] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211468
+[INFO] [1793037901.025903179] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211468
+[INFO] [1793037902.026206814] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211467
+[INFO] [1793037903.026237306] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211467
+[INFO] [1793037904.026389193] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211466
+[INFO] [1793037906.025880932] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211465
+[INFO] [1793037907.025971531] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211464
+[INFO] [1793037908.026621349] [gps_reader]: GPS fix (quality 1) → lat 50.0456474, lon 10.2211464
+[INFO] [1793037910.025954234] [gps_reader]: GPS fix (quality 1) → lat 50.0456475, lon 10.2211461
+[INFO] [1793037911.026042231] [gps_reader]: GPS fix (quality 1) → lat 50.0456475, lon 10.2211461
+[INFO] [1793037913.026067714] [gps_reader]: GPS fix (quality 1) → lat 50.0456477, lon 10.2211459
+[INFO] [1793037915.025955540] [gps_reader]: GPS fix (quality 1) → lat 50.0456477, lon 10.2211457
+[INFO] [1793037916.026017433] [gps_reader]: GPS fix (quality 1) → lat 50.0456477, lon 10.2211457
+[INFO] [1793037918.026168004] [gps_reader]: GPS fix (quality 1) → lat 50.0456478, lon 10.2211457
+[INFO] [1793037920.026089198] [gps_reader]: GPS fix (quality 1) → lat 50.0456478, lon 10.2211455
+[INFO] [1793037922.025921904] [gps_reader]: GPS fix (quality 1) → lat 50.0456479, lon 10.2211454
+[INFO] [1793037924.025958003] [gps_reader]: GPS fix (quality 1) → lat 50.0456479, lon 10.2211452
+[INFO] [1793037925.026028015] [gps_reader]: GPS fix (quality 1) → lat 50.0456478, lon 10.2211452
+[INFO] [1793037926.026171923] [gps_reader]: GPS fix (quality 1) → lat 50.0456479, lon 10.2211451
+[INFO] [1793037928.026231416] [gps_reader]: GPS fix (quality 1) → lat 50.0456479, lon 10.2211450
+[INFO] [1793037929.026370236] [gps_reader]: GPS fix (quality 1) → lat 50.0456479, lon 10.2211449
+[INFO] [1793037931.026992378] [gps_reader]: GPS fix (quality 1) → lat 50.0456479, lon 10.2211448
+[INFO] [1793037933.025998549] [gps_reader]: GPS fix (quality 1) → lat 50.0456480, lon 10.2211447
+[INFO] [1793037934.026065328] [gps_reader]: GPS fix (quality 1) → lat 50.0456480, lon 10.2211447
+[INFO] [1793037936.025927490] [gps_reader]: GPS fix (quality 1) → lat 50.0456481, lon 10.2211446
+[INFO] [1793037938.026480454] [gps_reader]: GPS fix (quality 1) → lat 50.0456483, lon 10.2211446
+[INFO] [1793037940.025938345] [gps_reader]: GPS fix (quality 1) → lat 50.0456483, lon 10.2211445
+[INFO] [1793037941.026088794] [gps_reader]: GPS fix (quality 1) → lat 50.0456484, lon 10.2211445
+[INFO] [1793037943.026005896] [gps_reader]: GPS fix (quality 1) → lat 50.0456484, lon 10.2211444
+[INFO] [1793037945.025961703] [gps_reader]: GPS fix (quality 1) → lat 50.0456485, lon 10.2211443
+[INFO] [1793037946.025973548] [gps_reader]: GPS fix (quality 1) → lat 50.0456485, lon 10.2211443
+[INFO] [1793037948.026101164] [gps_reader]: GPS fix (quality 1) → lat 50.0456486, lon 10.2211442
+[INFO] [1793037950.026001177] [gps_reader]: GPS fix (quality 1) → lat 50.0456487, lon 10.2211441
+[INFO] [1793037951.026007704] [gps_reader]: GPS fix (quality 1) → lat 50.0456487, lon 10.2211441
+[INFO] [1793037952.026081929] [gps_reader]: GPS fix (quality 1) → lat 50.0456487, lon 10.2211441
+[INFO] [1793037953.026023067] [gps_reader]: GPS fix (quality 1) → lat 50.0456488, lon 10.2211441
+[INFO] [1793037954.026109353] [gps_reader]: GPS fix (quality 1) → lat 50.0456488, lon 10.2211441
+[INFO] [1793037955.026151356] [gps_reader]: GPS fix (quality 1) → lat 50.0456489, lon 10.2211441
+[INFO] [1793037957.025975373] [gps_reader]: GPS fix (quality 1) → lat 50.0456489, lon 10.2211440
+[INFO] [1793037959.026204302] [gps_reader]: GPS fix (quality 1) → lat 50.0456490, lon 10.2211440
+[INFO] [1793037961.025591291] [gps_reader]: GPS fix (quality 1) → lat 50.0456491, lon 10.2211440
+[INFO] [1793037962.026335315] [gps_reader]: GPS fix (quality 1) → lat 50.0456491, lon 10.2211439
+[INFO] [1793037964.026306000] [gps_reader]: GPS fix (quality 1) → lat 50.0456491, lon 10.2211439
+[INFO] [1793037965.026376224] [gps_reader]: GPS fix (quality 1) → lat 50.0456491, lon 10.2211438
+[INFO] [1793037966.026851342] [gps_reader]: GPS fix (quality 1) → lat 50.0456491, lon 10.2211438
+[INFO] [1793037968.026132078] [gps_reader]: GPS fix (quality 1) → lat 50.0456492, lon 10.2211439
+[INFO] [1793037969.027677865] [gps_reader]: GPS fix (quality 1) → lat 50.0456492, lon 10.2211439
+[INFO] [1793037971.027622873] [gps_reader]: GPS fix (quality 1) → lat 50.0456493, lon 10.2211439
+[INFO] [1793037972.027919118] [gps_reader]: GPS fix (quality 1) → lat 50.0456494, lon 10.2211439
+[INFO] [1793037974.026555748] [gps_reader]: GPS fix (quality 1) → lat 50.0456494, lon 10.2211438
+[INFO] [1793037975.026120641] [gps_reader]: GPS fix (quality 1) → lat 50.0456494, lon 10.2211438
+[INFO] [1793037977.026363232] [gps_reader]: GPS fix (quality 1) → lat 50.0456495, lon 10.2211438
+[INFO] [1793037979.026061236] [gps_reader]: GPS fix (quality 1) → lat 50.0456496, lon 10.2211438
+[INFO] [1793037980.026098794] [gps_reader]: GPS fix (quality 1) → lat 50.0456497, lon 10.2211437
+[INFO] [1793037982.026241535] [gps_reader]: GPS fix (quality 1) → lat 50.0456498, lon 10.2211438
+[INFO] [1793037983.026337238] [gps_reader]: GPS fix (quality 1) → lat 50.0456498, lon 10.2211438
+[INFO] [1793037984.026490849] [gps_reader]: GPS fix (quality 1) → lat 50.0456499, lon 10.2211438
+[INFO] [1793037985.028403657] [gps_reader]: GPS fix (quality 1) → lat 50.0456499, lon 10.2211438
+[INFO] [1793037987.026303686] [gps_reader]: GPS fix (quality 1) → lat 50.0456500, lon 10.2211438
+[INFO] [1793037988.028081510] [gps_reader]: GPS fix (quality 1) → lat 50.0456501, lon 10.2211438
+[INFO] [1793037990.026088560] [gps_reader]: GPS fix (quality 1) → lat 50.0456502, lon 10.2211438
+[INFO] [1793037992.026006915] [gps_reader]: GPS fix (quality 1) → lat 50.0456503, lon 10.2211438
+[INFO] [1793037993.026129439] [gps_reader]: GPS fix (quality 1) → lat 50.0456502, lon 10.2211438
+[INFO] [1793037994.026159295] [gps_reader]: GPS fix (quality 1) → lat 50.0456503, lon 10.2211438
+[INFO] [1793037996.026441688] [gps_reader]: GPS fix (quality 1) → lat 50.0456503, lon 10.2211438
+[INFO] [1793037997.026706256] [gps_reader]: GPS fix (quality 1) → lat 50.0456504, lon 10.2211438
+[INFO] [1793037999.026565504] [gps_reader]: GPS fix (quality 1) → lat 50.0456504, lon 10.2211438
+[INFO] [1793038001.026112045] [gps_reader]: GPS fix (quality 1) → lat 50.0456505, lon 10.2211438
+[INFO] [1793038002.026289425] [gps_reader]: GPS fix (quality 1) → lat 50.0456505, lon 10.2211438
+[INFO] [1793038004.026097004] [gps_reader]: GPS fix (quality 1) → lat 50.0456505, lon 10.2211438
+[INFO] [1793038005.026144349] [gps_reader]: GPS fix (quality 1) → lat 50.0456506, lon 10.2211438
+[INFO] [1793038006.026625391] [gps_reader]: GPS fix (quality 1) → lat 50.0456506, lon 10.2211438
+[INFO] [1793038008.025970846] [gps_reader]: GPS fix (quality 1) → lat 50.0456507, lon 10.2211438
+[INFO] [1793038009.026080235] [gps_reader]: GPS fix (quality 1) → lat 50.0456507, lon 10.2211438
+[INFO] [1793038010.028132783] [gps_reader]: GPS fix (quality 1) → lat 50.0456507, lon 10.2211438
+[INFO] [1793038012.026516831] [gps_reader]: GPS fix (quality 1) → lat 50.0456508, lon 10.2211438
+[INFO] [1793038014.026697130] [gps_reader]: GPS fix (quality 1) → lat 50.0456509, lon 10.2211438
+[INFO] [1793038015.026181235] [gps_reader]: GPS fix (quality 1) → lat 50.0456510, lon 10.2211438
+[INFO] [1793038017.026052404] [gps_reader]: GPS fix (quality 1) → lat 50.0456510, lon 10.2211438
+[INFO] [1793038018.026183680] [gps_reader]: GPS fix (quality 1) → lat 50.0456511, lon 10.2211439
+[INFO] [1793038020.026013486] [gps_reader]: GPS fix (quality 1) → lat 50.0456511, lon 10.2211440
+[INFO] [1793038021.026047334] [gps_reader]: GPS fix (quality 1) → lat 50.0456512, lon 10.2211440
+[INFO] [1793038022.026113048] [gps_reader]: GPS fix (quality 1) → lat 50.0456512, lon 10.2211440
+[INFO] [1793038023.026349017] [gps_reader]: GPS fix (quality 1) → lat 50.0456513, lon 10.2211441
+[INFO] [1793038024.028033706] [gps_reader]: GPS fix (quality 1) → lat 50.0456513, lon 10.2211440
+[INFO] [1793038026.026914880] [gps_reader]: GPS fix (quality 1) → lat 50.0456514, lon 10.2211441
+[INFO] [1793038028.026007009] [gps_reader]: GPS fix (quality 1) → lat 50.0456514, lon 10.2211441
+[INFO] [1793038029.026005725] [gps_reader]: GPS fix (quality 1) → lat 50.0456514, lon 10.2211441
+[INFO] [1793038030.026132247] [gps_reader]: GPS fix (quality 1) → lat 50.0456514, lon 10.2211442
+[INFO] [1793038032.027073193] [gps_reader]: GPS fix (quality 1) → lat 50.0456515, lon 10.2211442
+[INFO] [1793038034.026109265] [gps_reader]: GPS fix (quality 1) → lat 50.0456516, lon 10.2211442
+[INFO] [1793038035.027882442] [gps_reader]: GPS fix (quality 1) → lat 50.0456517, lon 10.2211442
+[INFO] [1793038037.026084582] [gps_reader]: GPS fix (quality 1) → lat 50.0456518, lon 10.2211442
+[INFO] [1793038038.026192223] [gps_reader]: GPS fix (quality 1) → lat 50.0456518, lon 10.2211442
+[INFO] [1793038039.026256728] [gps_reader]: GPS fix (quality 1) → lat 50.0456518, lon 10.2211443
+[INFO] [1793038040.026609564] [gps_reader]: GPS fix (quality 1) → lat 50.0456519, lon 10.2211443
+[INFO] [1793038042.026078511] [gps_reader]: GPS fix (quality 1) → lat 50.0456525, lon 10.2211459
+[INFO] [1793038043.026330065] [gps_reader]: GPS fix (quality 1) → lat 50.0456540, lon 10.2211489
+[INFO] [1793038045.025800153] [gps_reader]: GPS fix (quality 1) → lat 50.0456570, lon 10.2211550
+[INFO] [1793038046.026072408] [gps_reader]: GPS fix (quality 1) → lat 50.0456581, lon 10.2211580
+[INFO] [1793038047.027438376] [gps_reader]: GPS fix (quality 1) → lat 50.0456598, lon 10.2211617
+[INFO] [1793038049.026244831] [gps_reader]: GPS fix (quality 1) → lat 50.0456618, lon 10.2211673
+[INFO] [1793038050.026551788] [gps_reader]: GPS fix (quality 1) → lat 50.0456626, lon 10.2211697
+[INFO] [1793038052.028195386] [gps_reader]: GPS fix (quality 2) → lat 50.0456654, lon 10.2211753
+[INFO] [1793038054.026142143] [gps_reader]: GPS fix (quality 2) → lat 50.0456682, lon 10.2211816
+[INFO] [1793038056.026036824] [gps_reader]: GPS fix (quality 2) → lat 50.0456711, lon 10.2211886
+[INFO] [1793038058.026054960] [gps_reader]: GPS fix (quality 2) → lat 50.0456738, lon 10.2211952
+[INFO] [1793038059.026202089] [gps_reader]: GPS fix (quality 2) → lat 50.0456751, lon 10.2211988
+[INFO] [1793038061.026233919] [gps_reader]: GPS fix (quality 2) → lat 50.0456762, lon 10.2212025
+[INFO] [1793038063.026188211] [gps_reader]: GPS fix (quality 2) → lat 50.0456759, lon 10.2212034
+[INFO] [1793038064.026503371] [gps_reader]: GPS fix (quality 2) → lat 50.0456758, lon 10.2212034
+[INFO] [1793038066.026491514] [gps_reader]: GPS fix (quality 2) → lat 50.0456756, lon 10.2212042
+[INFO] [1793038068.026148259] [gps_reader]: GPS fix (quality 2) → lat 50.0456755, lon 10.2212049
+[INFO] [1793038070.026084869] [gps_reader]: GPS fix (quality 2) → lat 50.0456757, lon 10.2212055
+[INFO] [1793038071.026119177] [gps_reader]: GPS fix (quality 2) → lat 50.0456757, lon 10.2212057
+[INFO] [1793038072.026309730] [gps_reader]: GPS fix (quality 2) → lat 50.0456757, lon 10.2212056
+[INFO] [1793038074.026276790] [gps_reader]: GPS fix (quality 2) → lat 50.0456758, lon 10.2212054
+[INFO] [1793038076.026613300] [gps_reader]: GPS fix (quality 2) → lat 50.0456752, lon 10.2212054
+[INFO] [1793038078.026345647] [gps_reader]: GPS fix (quality 2) → lat 50.0456741, lon 10.2212065
+[INFO] [1793038080.026117125] [gps_reader]: GPS fix (quality 2) → lat 50.0456736, lon 10.2212072
+[INFO] [1793038082.028186900] [gps_reader]: GPS fix (quality 2) → lat 50.0456744, lon 10.2212060
+[INFO] [1793038084.026690049] [gps_reader]: GPS fix (quality 2) → lat 50.0456751, lon 10.2212049
+[INFO] [1793038086.026274802] [gps_reader]: GPS fix (quality 2) → lat 50.0456757, lon 10.2212044
+[INFO] [1793038088.026509169] [gps_reader]: GPS fix (quality 2) → lat 50.0456761, lon 10.2212040
+[INFO] [1793038090.026180468] [gps_reader]: GPS fix (quality 2) → lat 50.0456776, lon 10.2212060
+[INFO] [1793038092.027906465] [gps_reader]: GPS fix (quality 2) → lat 50.0456800, lon 10.2212118
+[INFO] [1793038093.028033705] [gps_reader]: GPS fix (quality 2) → lat 50.0456804, lon 10.2212140
+[INFO] [1793038095.025993368] [gps_reader]: GPS fix (quality 2) → lat 50.0456828, lon 10.2212186
+[INFO] [1793038096.026592937] [gps_reader]: GPS fix (quality 2) → lat 50.0456829, lon 10.2212207
+[INFO] [1793038098.026065707] [gps_reader]: GPS fix (quality 2) → lat 50.0456861, lon 10.2212254
+[INFO] [1793038099.027067028] [gps_reader]: GPS fix (quality 2) → lat 50.0456876, lon 10.2212278
+[INFO] [1793038101.026080101] [gps_reader]: GPS fix (quality 2) → lat 50.0456852, lon 10.2212278
+[INFO] [1793038103.028083570] [gps_reader]: GPS fix (quality 2) → lat 50.0456831, lon 10.2212282
+[INFO] [1793038105.025915767] [gps_reader]: GPS fix (quality 2) → lat 50.0456828, lon 10.2212310
+[INFO] [1793038106.026098626] [gps_reader]: GPS fix (quality 2) → lat 50.0456827, lon 10.2212332
+[INFO] [1793038107.027944534] [gps_reader]: GPS fix (quality 2) → lat 50.0456831, lon 10.2212367
+[INFO] [1793038108.028638376] [gps_reader]: GPS fix (quality 2) → lat 50.0456836, lon 10.2212391
+[INFO] [1793038110.026062980] [gps_reader]: GPS fix (quality 2) → lat 50.0456859, lon 10.2212445
+[INFO] [1793038111.027246287] [gps_reader]: GPS fix (quality 2) → lat 50.0456877, lon 10.2212475
+[INFO] [1793038113.026003786] [gps_reader]: GPS fix (quality 2) → lat 50.0456906, lon 10.2212527
+[INFO] [1793038114.026223088] [gps_reader]: GPS fix (quality 2) → lat 50.0456923, lon 10.2212558
+[INFO] [1793038116.026539582] [gps_reader]: GPS fix (quality 2) → lat 50.0456938, lon 10.2212586
+[INFO] [1793038118.025646797] [gps_reader]: GPS fix (quality 2) → lat 50.0456938, lon 10.2212586
+[INFO] [1793038119.026038718] [gps_reader]: GPS fix (quality 2) → lat 50.0456938, lon 10.2212587
+[INFO] [1793038121.026094863] [gps_reader]: GPS fix (quality 2) → lat 50.0456945, lon 10.2212561
+[INFO] [1793038122.026216805] [gps_reader]: GPS fix (quality 2) → lat 50.0456966, lon 10.2212510
+[INFO] [1793038123.026247226] [gps_reader]: GPS fix (quality 2) → lat 50.0456977, lon 10.2212489
+[INFO] [1793038125.025843920] [gps_reader]: GPS fix (quality 2) → lat 50.0456996, lon 10.2212488
+[INFO] [1793038126.026405996] [gps_reader]: GPS fix (quality 2) → lat 50.0457006, lon 10.2212505
+[INFO] [1793038128.026307647] [gps_reader]: GPS fix (quality 2) → lat 50.0457019, lon 10.2212533
+[INFO] [1793038129.026454897] [gps_reader]: GPS fix (quality 2) → lat 50.0457031, lon 10.2212541
+[INFO] [1793038130.026501408] [gps_reader]: GPS fix (quality 2) → lat 50.0457044, lon 10.2212553
+[INFO] [1793038132.027844224] [gps_reader]: GPS fix (quality 2) → lat 50.0457084, lon 10.2212607
+[INFO] [1793038134.026065429] [gps_reader]: GPS fix (quality 2) → lat 50.0457108, lon 10.2212656
+[INFO] [1793038136.025994140] [gps_reader]: GPS fix (quality 2) → lat 50.0457116, lon 10.2212685
+[INFO] [1793038138.025966257] [gps_reader]: GPS fix (quality 2) → lat 50.0457124, lon 10.2212664
+[INFO] [1793038140.026595127] [gps_reader]: GPS fix (quality 2) → lat 50.0457130, lon 10.2212657
+[INFO] [1793038142.026123681] [gps_reader]: GPS fix (quality 2) → lat 50.0457144, lon 10.2212789
+[INFO] [1793038144.026197424] [gps_reader]: GPS fix (quality 2) → lat 50.0457154, lon 10.2212847
+[INFO] [1793038146.026036182] [gps_reader]: GPS fix (quality 2) → lat 50.0457163, lon 10.2212861
+[INFO] [1793038147.026451836] [gps_reader]: GPS fix (quality 2) → lat 50.0457167, lon 10.2212865
+[INFO] [1793038149.026130596] [gps_reader]: GPS fix (quality 2) → lat 50.0457173, lon 10.2212871
+[INFO] [1793038151.026045476] [gps_reader]: GPS fix (quality 2) → lat 50.0457178, lon 10.2212876
+[INFO] [1793038152.026316608] [gps_reader]: GPS fix (quality 2) → lat 50.0457180, lon 10.2212879
+[INFO] [1793038154.025826537] [gps_reader]: GPS fix (quality 2) → lat 50.0457183, lon 10.2212883
+[INFO] [1793038155.026170460] [gps_reader]: GPS fix (quality 2) → lat 50.0457185, lon 10.2212884
+[INFO] [1793038156.026938344] [gps_reader]: GPS fix (quality 2) → lat 50.0457186, lon 10.2212885
+[INFO] [1793038158.026154090] [gps_reader]: GPS fix (quality 2) → lat 50.0457189, lon 10.2212887
+[INFO] [1793038160.025934713] [gps_reader]: GPS fix (quality 2) → lat 50.0457192, lon 10.2212887
+[INFO] [1793038161.026128535] [gps_reader]: GPS fix (quality 2) → lat 50.0457193, lon 10.2212887
+[INFO] [1793038162.026593137] [gps_reader]: GPS fix (quality 2) → lat 50.0457193, lon 10.2212886
+[INFO] [1793038164.026452139] [gps_reader]: GPS fix (quality 2) → lat 50.0457195, lon 10.2212886
+[INFO] [1793038165.030004857] [gps_reader]: GPS fix (quality 2) → lat 50.0457195, lon 10.2212885
+[INFO] [1793038167.025998105] [gps_reader]: GPS fix (quality 2) → lat 50.0457196, lon 10.2212884
+[INFO] [1793038169.026095370] [gps_reader]: GPS fix (quality 2) → lat 50.0457195, lon 10.2212885
+[INFO] [1793038171.025997912] [gps_reader]: GPS fix (quality 2) → lat 50.0457194, lon 10.2212885
+[INFO] [1793038172.026126546] [gps_reader]: GPS fix (quality 2) → lat 50.0457193, lon 10.2212885
+[INFO] [1793038173.026267985] [gps_reader]: GPS fix (quality 2) → lat 50.0457192, lon 10.2212885
+[INFO] [1793038175.026036247] [gps_reader]: GPS fix (quality 2) → lat 50.0457190, lon 10.2212888
+[INFO] [1793038177.026087818] [gps_reader]: GPS fix (quality 2) → lat 50.0457193, lon 10.2212937
+[INFO] [1793038178.026100780] [gps_reader]: GPS fix (quality 2) → lat 50.0457191, lon 10.2212965
+[INFO] [1793038179.026201497] [gps_reader]: GPS fix (quality 2) → lat 50.0457188, lon 10.2212989
+[INFO] [1793038180.026889615] [gps_reader]: GPS fix (quality 2) → lat 50.0457187, lon 10.2213005
+[INFO] [1793038182.025888798] [gps_reader]: GPS fix (quality 2) → lat 50.0457198, lon 10.2213044
+[INFO] [1793038183.026182146] [gps_reader]: GPS fix (quality 2) → lat 50.0457207, lon 10.2213055
+[INFO] [1793038185.026064690] [gps_reader]: GPS fix (quality 2) → lat 50.0457227, lon 10.2213071
+[INFO] [1793038186.027561323] [gps_reader]: GPS fix (quality 2) → lat 50.0457238, lon 10.2213084
+[INFO] [1793038188.026145306] [gps_reader]: GPS fix (quality 2) → lat 50.0457252, lon 10.2213115
+[INFO] [1793038190.026546018] [gps_reader]: GPS fix (quality 2) → lat 50.0457273, lon 10.2213136
+[INFO] [1793038192.026059755] [gps_reader]: GPS fix (quality 2) → lat 50.0457269, lon 10.2213157
+[INFO] [1793038193.026288342] [gps_reader]: GPS fix (quality 2) → lat 50.0457267, lon 10.2213180
+[INFO] [1793038194.026239572] [gps_reader]: GPS fix (quality 2) → lat 50.0457272, lon 10.2213195
+[INFO] [1793038196.026269981] [gps_reader]: GPS fix (quality 2) → lat 50.0457271, lon 10.2213229
+[INFO] [1793038198.026156870] [gps_reader]: GPS fix (quality 2) → lat 50.0457277, lon 10.2213230
+[INFO] [1793038199.026266922] [gps_reader]: GPS fix (quality 2) → lat 50.0457282, lon 10.2213229
+[INFO] [1793038201.026248926] [gps_reader]: GPS fix (quality 2) → lat 50.0457293, lon 10.2213229
+[INFO] [1793038203.026158557] [gps_reader]: GPS fix (quality 2) → lat 50.0457315, lon 10.2213237
+[INFO] [1793038205.026074150] [gps_reader]: GPS fix (quality 2) → lat 50.0457329, lon 10.2213244
+[INFO] [1793038207.027443391] [gps_reader]: GPS fix (quality 2) → lat 50.0457337, lon 10.2213249
+[INFO] [1793038209.026143589] [gps_reader]: GPS fix (quality 2) → lat 50.0457342, lon 10.2213254
+[INFO] [1793038210.027950319] [gps_reader]: GPS fix (quality 2) → lat 50.0457343, lon 10.2213256
+[INFO] [1793038212.026039421] [gps_reader]: GPS fix (quality 2) → lat 50.0457346, lon 10.2213257
+[INFO] [1793038213.026513810] [gps_reader]: GPS fix (quality 2) → lat 50.0457347, lon 10.2213258
+[INFO] [1793038215.026168008] [gps_reader]: GPS fix (quality 2) → lat 50.0457348, lon 10.2213258
+[INFO] [1793038216.026170908] [gps_reader]: GPS fix (quality 2) → lat 50.0457349, lon 10.2213258
+[INFO] [1793038217.026263855] [gps_reader]: GPS fix (quality 2) → lat 50.0457350, lon 10.2213258
+[INFO] [1793038219.026690776] [gps_reader]: GPS fix (quality 2) → lat 50.0457352, lon 10.2213258
+[INFO] [1793038221.026092335] [gps_reader]: GPS fix (quality 2) → lat 50.0457353, lon 10.2213258
+[INFO] [1793038222.028118674] [gps_reader]: GPS fix (quality 2) → lat 50.0457353, lon 10.2213259
+[INFO] [1793038224.026262926] [gps_reader]: GPS fix (quality 2) → lat 50.0457354, lon 10.2213260
+[INFO] [1793038226.026951528] [gps_reader]: GPS fix (quality 2) → lat 50.0457354, lon 10.2213260
+[INFO] [1793038228.026198406] [gps_reader]: GPS fix (quality 2) → lat 50.0457353, lon 10.2213259
+[INFO] [1793038229.026239605] [gps_reader]: GPS fix (quality 2) → lat 50.0457351, lon 10.2213258
+[INFO] [1793038231.026088278] [gps_reader]: GPS fix (quality 2) → lat 50.0457348, lon 10.2213257
+[INFO] [1793038232.026115238] [gps_reader]: GPS fix (quality 2) → lat 50.0457346, lon 10.2213257
+[INFO] [1793038234.026126583] [gps_reader]: GPS fix (quality 2) → lat 50.0457344, lon 10.2213260
+[INFO] [1793038235.026336287] [gps_reader]: GPS fix (quality 2) → lat 50.0457343, lon 10.2213272
+[INFO] [1793038237.026484471] [gps_reader]: GPS fix (quality 2) → lat 50.0457355, lon 10.2213293
+[INFO] [1793038239.026065273] [gps_reader]: GPS fix (quality 2) → lat 50.0457386, lon 10.2213297
+[INFO] [1793038240.026195306] [gps_reader]: GPS fix (quality 2) → lat 50.0457392, lon 10.2213298
+[INFO] [1793038241.026612371] [gps_reader]: GPS fix (quality 2) → lat 50.0457386, lon 10.2213322
+[INFO] [1793038243.027974929] [gps_reader]: GPS fix (quality 2) → lat 50.0457372, lon 10.2213383
+[INFO] [1793038245.026407347] [gps_reader]: GPS fix (quality 2) → lat 50.0457348, lon 10.2213389
+[INFO] [1793038247.026319354] [gps_reader]: GPS fix (quality 2) → lat 50.0457347, lon 10.2213344
+[INFO] [1793038249.028360755] [gps_reader]: GPS fix (quality 2) → lat 50.0457344, lon 10.2213312
+[INFO] [1793038251.026006830] [gps_reader]: GPS fix (quality 2) → lat 50.0457323, lon 10.2213264
+[INFO] [1793038252.026484762] [gps_reader]: GPS fix (quality 2) → lat 50.0457325, lon 10.2213238
+[INFO] [1793038254.026882107] [gps_reader]: GPS fix (quality 2) → lat 50.0457316, lon 10.2213183
+[INFO] [1793038256.026043722] [gps_reader]: GPS fix (quality 2) → lat 50.0457313, lon 10.2213151
+[INFO] [1793038258.026118926] [gps_reader]: GPS fix (quality 2) → lat 50.0457312, lon 10.2213121
+[INFO] [1793038260.026009256] [gps_reader]: GPS fix (quality 2) → lat 50.0457304, lon 10.2213113
+[INFO] [1793038261.026662240] [gps_reader]: GPS fix (quality 2) → lat 50.0457295, lon 10.2213113
+[INFO] [1793038263.026097731] [gps_reader]: GPS fix (quality 2) → lat 50.0457291, lon 10.2213097
+[INFO] [1793038264.026502149] [gps_reader]: GPS fix (quality 2) → lat 50.0457284, lon 10.2213098
+[INFO] [1793038265.027738557] [gps_reader]: GPS fix (quality 2) → lat 50.0457283, lon 10.2213100
+[INFO] [1793038267.026659040] [gps_reader]: GPS fix (quality 2) → lat 50.0457256, lon 10.2213085
+[INFO] [1793038269.026151594] [gps_reader]: GPS fix (quality 2) → lat 50.0457237, lon 10.2213053
+[INFO] [1793038270.026230343] [gps_reader]: GPS fix (quality 2) → lat 50.0457243, lon 10.2213064
+[INFO] [1793038271.026307262] [gps_reader]: GPS fix (quality 2) → lat 50.0457249, lon 10.2213075
+[INFO] [1793038272.028388697] [gps_reader]: GPS fix (quality 2) → lat 50.0457244, lon 10.2213071
+[INFO] [1793038274.026132350] [gps_reader]: GPS fix (quality 2) → lat 50.0457238, lon 10.2213044
+[INFO] [1793038275.028122879] [gps_reader]: GPS fix (quality 2) → lat 50.0457232, lon 10.2213045
+[INFO] [1793038277.025772953] [gps_reader]: GPS fix (quality 2) → lat 50.0457182, lon 10.2213023
+[INFO] [1793038278.026045302] [gps_reader]: GPS fix (quality 2) → lat 50.0457155, lon 10.2213000
+[INFO] [1793038279.026282437] [gps_reader]: GPS fix (quality 2) → lat 50.0457136, lon 10.2213011
+[INFO] [1793038280.026408886] [gps_reader]: GPS fix (quality 2) → lat 50.0457129, lon 10.2213020
+[INFO] [1793038282.025923886] [gps_reader]: GPS fix (quality 2) → lat 50.0457125, lon 10.2213019
+[INFO] [1793038283.026053285] [gps_reader]: GPS fix (quality 2) → lat 50.0457117, lon 10.2213010
+[INFO] [1793038285.025810910] [gps_reader]: GPS fix (quality 2) → lat 50.0457091, lon 10.2213002
+[INFO] [1793038286.026151442] [gps_reader]: GPS fix (quality 2) → lat 50.0457088, lon 10.2213000
+[INFO] [1793038288.026170391] [gps_reader]: GPS fix (quality 2) → lat 50.0457083, lon 10.2212964
+[INFO] [1793038289.026187670] [gps_reader]: GPS fix (quality 2) → lat 50.0457082, lon 10.2212955
+[INFO] [1793038290.027983937] [gps_reader]: GPS fix (quality 2) → lat 50.0457070, lon 10.2212943
+[INFO] [1793038292.026203270] [gps_reader]: GPS fix (quality 2) → lat 50.0457044, lon 10.2212912
+[INFO] [1793038294.026086208] [gps_reader]: GPS fix (quality 2) → lat 50.0457045, lon 10.2212901
+[INFO] [1793038295.026261162] [gps_reader]: GPS fix (quality 2) → lat 50.0457052, lon 10.2212896
+[INFO] [1793038296.028003070] [gps_reader]: GPS fix (quality 2) → lat 50.0457061, lon 10.2212899
+[INFO] [1793038298.028352690] [gps_reader]: GPS fix (quality 2) → lat 50.0457014, lon 10.2212857
+[INFO] [1793038300.026059366] [gps_reader]: GPS fix (quality 2) → lat 50.0456958, lon 10.2212833
+[INFO] [1793038301.026129700] [gps_reader]: GPS fix (quality 2) → lat 50.0456935, lon 10.2212826
+[INFO] [1793038303.026081388] [gps_reader]: GPS fix (quality 2) → lat 50.0456926, lon 10.2212810
+[INFO] [1793038304.028702800] [gps_reader]: GPS fix (quality 2) → lat 50.0456912, lon 10.2212795
+[INFO] [1793038306.026583681] [gps_reader]: GPS fix (quality 2) → lat 50.0456873, lon 10.2212751
+[INFO] [1793038308.026209003] [gps_reader]: GPS fix (quality 2) → lat 50.0456827, lon 10.2212715
+[INFO] [1793038309.026417263] [gps_reader]: GPS fix (quality 2) → lat 50.0456828, lon 10.2212707
+[INFO] [1793038311.029206834] [gps_reader]: GPS fix (quality 2) → lat 50.0456827, lon 10.2212689
+[INFO] [1793038313.026108085] [gps_reader]: GPS fix (quality 2) → lat 50.0456804, lon 10.2212648
+[INFO] [1793038314.026862161] [gps_reader]: GPS fix (quality 2) → lat 50.0456801, lon 10.2212636
+[INFO] [1793038316.026459579] [gps_reader]: GPS fix (quality 2) → lat 50.0456786, lon 10.2212619
+[INFO] [1793038318.026204529] [gps_reader]: GPS fix (quality 2) → lat 50.0456780, lon 10.2212597
+[INFO] [1793038319.026424972] [gps_reader]: GPS fix (quality 2) → lat 50.0456787, lon 10.2212586
+[INFO] [1793038321.026642920] [gps_reader]: GPS fix (quality 2) → lat 50.0456777, lon 10.2212569
+[INFO] [1793038322.028117174] [gps_reader]: GPS fix (quality 2) → lat 50.0456771, lon 10.2212557
+[INFO] [1793038324.026601250] [gps_reader]: GPS fix (quality 2) → lat 50.0456754, lon 10.2212522
+[INFO] [1793038326.026106836] [gps_reader]: GPS fix (quality 2) → lat 50.0456745, lon 10.2212457
+[INFO] [1793038328.026175849] [gps_reader]: GPS fix (quality 2) → lat 50.0456716, lon 10.2212404
+[INFO] [1793038330.027077461] [gps_reader]: GPS fix (quality 2) → lat 50.0456706, lon 10.2212370
+[INFO] [1793038332.025985625] [gps_reader]: GPS fix (quality 2) → lat 50.0456687, lon 10.2212323
+[INFO] [1793038333.026201303] [gps_reader]: GPS fix (quality 2) → lat 50.0456664, lon 10.2212303
+[INFO] [1793038334.026344682] [gps_reader]: GPS fix (quality 2) → lat 50.0456629, lon 10.2212274
+[INFO] [1793038336.026807990] [gps_reader]: GPS fix (quality 2) → lat 50.0456604, lon 10.2212244
+[INFO] [1793038337.028172576] [gps_reader]: GPS fix (quality 2) → lat 50.0456589, lon 10.2212228
+[INFO] [1793038339.026616072] [gps_reader]: GPS fix (quality 2) → lat 50.0456578, lon 10.2212198
+[INFO] [1793038341.026035867] [gps_reader]: GPS fix (quality 2) → lat 50.0456607, lon 10.2212203
+[INFO] [1793038342.026928854] [gps_reader]: GPS fix (quality 2) → lat 50.0456582, lon 10.2212184
+[INFO] [1793038344.028161415] [gps_reader]: GPS fix (quality 2) → lat 50.0456583, lon 10.2212154
+[INFO] [1793038345.028444374] [gps_reader]: GPS fix (quality 2) → lat 50.0456580, lon 10.2212136
+[INFO] [1793038347.026223447] [gps_reader]: GPS fix (quality 2) → lat 50.0456601, lon 10.2212108
+[INFO] [1793038348.026701966] [gps_reader]: GPS fix (quality 2) → lat 50.0456603, lon 10.2212094
+[INFO] [1793038350.028637082] [gps_reader]: GPS fix (quality 2) → lat 50.0456592, lon 10.2212106
+[INFO] [1793038352.026058022] [gps_reader]: GPS fix (quality 2) → lat 50.0456590, lon 10.2212099
+[INFO] [1793038353.026064527] [gps_reader]: GPS fix (quality 2) → lat 50.0456576, lon 10.2212081
+[INFO] [1793038354.026324625] [gps_reader]: GPS fix (quality 2) → lat 50.0456562, lon 10.2212074
+[INFO] [1793038356.026041403] [gps_reader]: GPS fix (quality 2) → lat 50.0456539, lon 10.2212028
+[INFO] [1793038357.027016084] [gps_reader]: GPS fix (quality 2) → lat 50.0456535, lon 10.2212008
+[INFO] [1793038359.026155528] [gps_reader]: GPS fix (quality 2) → lat 50.0456538, lon 10.2211994
+[INFO] [1793038361.026135541] [gps_reader]: GPS fix (quality 2) → lat 50.0456530, lon 10.2211958
+[INFO] [1793038363.026148607] [gps_reader]: GPS fix (quality 2) → lat 50.0456552, lon 10.2211883
+[INFO] [1793038364.026237712] [gps_reader]: GPS fix (quality 2) → lat 50.0456548, lon 10.2211877
+[INFO] [1793038365.028502586] [gps_reader]: GPS fix (quality 2) → lat 50.0456555, lon 10.2211880
+[INFO] [1793038367.026171397] [gps_reader]: GPS fix (quality 2) → lat 50.0456534, lon 10.2211833
+[INFO] [1793038368.026446788] [gps_reader]: GPS fix (quality 2) → lat 50.0456527, lon 10.2211769
+[INFO] [1793038370.027973772] [gps_reader]: GPS fix (quality 2) → lat 50.0456512, lon 10.2211701
+[INFO] [1793038371.028486391] [gps_reader]: GPS fix (quality 2) → lat 50.0456491, lon 10.2211691
+[INFO] [1793038373.026189049] [gps_reader]: GPS fix (quality 2) → lat 50.0456446, lon 10.2211726
+[INFO] [1793038375.028130261] [gps_reader]: GPS fix (quality 2) → lat 50.0456436, lon 10.2211719
+[INFO] [1793038377.026585133] [gps_reader]: GPS fix (quality 2) → lat 50.0456433, lon 10.2211720
+[INFO] [1793038378.026664740] [gps_reader]: GPS fix (quality 2) → lat 50.0456420, lon 10.2211726
+[INFO] [1793038380.028293397] [gps_reader]: GPS fix (quality 2) → lat 50.0456406, lon 10.2211750
+[INFO] [1793038382.026188103] [gps_reader]: GPS fix (quality 2) → lat 50.0456388, lon 10.2211727
+[INFO] [1793038383.026431960] [gps_reader]: GPS fix (quality 2) → lat 50.0456391, lon 10.2211736
+[INFO] [1793038385.025957243] [gps_reader]: GPS fix (quality 2) → lat 50.0456437, lon 10.2211672
+[INFO] [1793038386.027449183] [gps_reader]: GPS fix (quality 2) → lat 50.0456478, lon 10.2211637
+[INFO] [1793038388.026164211] [gps_reader]: GPS fix (quality 2) → lat 50.0456517, lon 10.2211651
+[INFO] [1793038389.026277671] [gps_reader]: GPS fix (quality 1) → lat 50.0456520, lon 10.2211649
+[INFO] [1793038391.026259363] [gps_reader]: GPS fix (quality 1) → lat 50.0456523, lon 10.2211642
+[INFO] [1793038393.026227702] [gps_reader]: GPS fix (quality 1) → lat 50.0456535, lon 10.2211646
+[INFO] [1793038395.026137791] [gps_reader]: GPS fix (quality 1) → lat 50.0456540, lon 10.2211654
+[INFO] [1793038397.026208385] [gps_reader]: GPS fix (quality 1) → lat 50.0456538, lon 10.2211656
+[INFO] [1793038399.026823085] [gps_reader]: GPS fix (quality 1) → lat 50.0456540, lon 10.2211666
+[INFO] [1793038401.026839733] [gps_reader]: GPS fix (quality 1) → lat 50.0456542, lon 10.2211710
+[INFO] [1793038403.026175307] [gps_reader]: GPS fix (quality 1) → lat 50.0456554, lon 10.2211743
+[INFO] [1793038405.026000299] [gps_reader]: GPS fix (quality 2) → lat 50.0456590, lon 10.2211823
+[INFO] [1793038406.026096124] [gps_reader]: GPS fix (quality 2) → lat 50.0456626, lon 10.2211853
+[INFO] [1793038407.026559505] [gps_reader]: GPS fix (quality 2) → lat 50.0456650, lon 10.2211874
+[INFO] [1793038409.026212372] [gps_reader]: GPS fix (quality 2) → lat 50.0456677, lon 10.2211879
+[INFO] [1793038411.026362678] [gps_reader]: GPS fix (quality 2) → lat 50.0456714, lon 10.2211879
+[INFO] [1793038413.026138479] [gps_reader]: GPS fix (quality 2) → lat 50.0456729, lon 10.2211864
+[INFO] [1793038415.026096140] [gps_reader]: GPS fix (quality 2) → lat 50.0456719, lon 10.2211864
+[INFO] [1793038417.026398477] [gps_reader]: GPS fix (quality 2) → lat 50.0456709, lon 10.2211869
+[INFO] [1793038419.026027293] [gps_reader]: GPS fix (quality 2) → lat 50.0456706, lon 10.2211874
+[INFO] [1793038420.026368162] [gps_reader]: GPS fix (quality 2) → lat 50.0456706, lon 10.2211874
+[INFO] [1793038421.026584493] [gps_reader]: GPS fix (quality 2) → lat 50.0456709, lon 10.2211876
+[INFO] [1793038423.026081082] [gps_reader]: GPS fix (quality 2) → lat 50.0456715, lon 10.2211879
+[INFO] [1793038424.026838139] [gps_reader]: GPS fix (quality 2) → lat 50.0456717, lon 10.2211880
+[INFO] [1793038426.026017663] [gps_reader]: GPS fix (quality 2) → lat 50.0456723, lon 10.2211872
+[INFO] [1793038427.026057401] [gps_reader]: GPS fix (quality 2) → lat 50.0456720, lon 10.2211873
+[INFO] [1793038428.026975277] [gps_reader]: GPS fix (quality 2) → lat 50.0456728, lon 10.2211881
+[INFO] [1793038430.026114711] [gps_reader]: GPS fix (quality 2) → lat 50.0456765, lon 10.2211902
+[INFO] [1793038432.025959402] [gps_reader]: GPS fix (quality 2) → lat 50.0456784, lon 10.2211904
+[INFO] [1793038433.026325370] [gps_reader]: GPS fix (quality 2) → lat 50.0456790, lon 10.2211922
+[INFO] [1793038434.026824929] [gps_reader]: GPS fix (quality 2) → lat 50.0456793, lon 10.2211936
+[INFO] [1793038436.026887297] [gps_reader]: GPS fix (quality 2) → lat 50.0456813, lon 10.2211984
+[INFO] [1793038438.027269705] [gps_reader]: GPS fix (quality 2) → lat 50.0456824, lon 10.2212022
+[INFO] [1793038440.026392331] [gps_reader]: GPS fix (quality 2) → lat 50.0456824, lon 10.2212045
+[INFO] [1793038442.025846821] [gps_reader]: GPS fix (quality 2) → lat 50.0456827, lon 10.2212088
+[INFO] [1793038443.026042793] [gps_reader]: GPS fix (quality 2) → lat 50.0456831, lon 10.2212118
+[INFO] [1793038444.026271053] [gps_reader]: GPS fix (quality 2) → lat 50.0456836, lon 10.2212145
+[INFO] [1793038445.028539244] [gps_reader]: GPS fix (quality 2) → lat 50.0456841, lon 10.2212168
+[INFO] [1793038447.026197457] [gps_reader]: GPS fix (quality 2) → lat 50.0456859, lon 10.2212195
+[INFO] [1793038449.026187261] [gps_reader]: GPS fix (quality 2) → lat 50.0456884, lon 10.2212238
+[INFO] [1793038450.026216845] [gps_reader]: GPS fix (quality 2) → lat 50.0456892, lon 10.2212247
+[INFO] [1793038451.028070158] [gps_reader]: GPS fix (quality 2) → lat 50.0456897, lon 10.2212250
+[INFO] [1793038453.026314841] [gps_reader]: GPS fix (quality 2) → lat 50.0456907, lon 10.2212271
+[INFO] [1793038455.026421574] [gps_reader]: GPS fix (quality 2) → lat 50.0456933, lon 10.2212294
+[INFO] [1793038457.026278651] [gps_reader]: GPS fix (quality 2) → lat 50.0456930, lon 10.2212331
+[INFO] [1793038459.027045988] [gps_reader]: GPS fix (quality 2) → lat 50.0456947, lon 10.2212341
+[INFO] [1793038461.026030200] [gps_reader]: GPS fix (quality 2) → lat 50.0456966, lon 10.2212356
+[INFO] [1793038462.026104734] [gps_reader]: GPS fix (quality 2) → lat 50.0456973, lon 10.2212360
+[INFO] [1793038463.026483123] [gps_reader]: GPS fix (quality 2) → lat 50.0456978, lon 10.2212367
+[INFO] [1793038464.026488740] [gps_reader]: GPS fix (quality 2) → lat 50.0456980, lon 10.2212376
+[INFO] [1793038466.026557984] [gps_reader]: GPS fix (quality 2) → lat 50.0456979, lon 10.2212395
+[INFO] [1793038468.026533719] [gps_reader]: GPS fix (quality 2) → lat 50.0456967, lon 10.2212401
+[INFO] [1793038470.025913749] [gps_reader]: GPS fix (quality 2) → lat 50.0456953, lon 10.2212385
+[INFO] [1793038471.026021578] [gps_reader]: GPS fix (quality 2) → lat 50.0456950, lon 10.2212381
+[INFO] [1793038472.026237739] [gps_reader]: GPS fix (quality 2) → lat 50.0456949, lon 10.2212369
+[INFO] [1793038473.026312799] [gps_reader]: GPS fix (quality 2) → lat 50.0456939, lon 10.2212357
+[INFO] [1793038474.027232455] [gps_reader]: GPS fix (quality 2) → lat 50.0456931, lon 10.2212347
+[INFO] [1793038475.028260390] [gps_reader]: GPS fix (quality 2) → lat 50.0456921, lon 10.2212340
+[INFO] [1793038477.026106113] [gps_reader]: GPS fix (quality 2) → lat 50.0456903, lon 10.2212331
+[INFO] [1793038478.026115058] [gps_reader]: GPS fix (quality 2) → lat 50.0456901, lon 10.2212333
+[INFO] [1793038479.026123633] [gps_reader]: GPS fix (quality 2) → lat 50.0456897, lon 10.2212333
+[INFO] [1793038481.026073740] [gps_reader]: GPS fix (quality 2) → lat 50.0456886, lon 10.2212333
+[INFO] [1793038482.026081314] [gps_reader]: GPS fix (quality 2) → lat 50.0456887, lon 10.2212336
+[INFO] [1793038483.026122165] [gps_reader]: GPS fix (quality 2) → lat 50.0456886, lon 10.2212341
+[INFO] [1793038484.026178638] [gps_reader]: GPS fix (quality 2) → lat 50.0456880, lon 10.2212344
+[INFO] [1793038486.026372043] [gps_reader]: GPS fix (quality 2) → lat 50.0456870, lon 10.2212368
+[INFO] [1793038487.027804104] [gps_reader]: GPS fix (quality 2) → lat 50.0456879, lon 10.2212372
+[INFO] [1793038489.026072602] [gps_reader]: GPS fix (quality 2) → lat 50.0456907, lon 10.2212388
+[INFO] [1793038490.026295512] [gps_reader]: GPS fix (quality 2) → lat 50.0456919, lon 10.2212399
+[INFO] [1793038492.026244853] [gps_reader]: GPS fix (quality 2) → lat 50.0456956, lon 10.2212396
+[INFO] [1793038494.026307096] [gps_reader]: GPS fix (quality 2) → lat 50.0457011, lon 10.2212428
+[INFO] [1793038496.026231769] [gps_reader]: GPS fix (quality 2) → lat 50.0457013, lon 10.2212475
+[INFO] [1793038497.026412359] [gps_reader]: GPS fix (quality 2) → lat 50.0457016, lon 10.2212499
+[INFO] [1793038499.026246538] [gps_reader]: GPS fix (quality 2) → lat 50.0457022, lon 10.2212527
+[INFO] [1793038501.026747850] [gps_reader]: GPS fix (quality 2) → lat 50.0457028, lon 10.2212545
+[INFO] [1793038503.025920786] [gps_reader]: GPS fix (quality 2) → lat 50.0457020, lon 10.2212533
+[INFO] [1793038504.026586879] [gps_reader]: GPS fix (quality 2) → lat 50.0457025, lon 10.2212531
+[INFO] [1793038506.026000317] [gps_reader]: GPS fix (quality 2) → lat 50.0457034, lon 10.2212529
+[INFO] [1793038507.026322277] [gps_reader]: GPS fix (quality 2) → lat 50.0457035, lon 10.2212527
+[INFO] [1793038509.026228984] [gps_reader]: GPS fix (quality 2) → lat 50.0457017, lon 10.2212510
+[INFO] [1793038511.026057548] [gps_reader]: GPS fix (quality 2) → lat 50.0457010, lon 10.2212499
+[INFO] [1793038512.026300060] [gps_reader]: GPS fix (quality 2) → lat 50.0457008, lon 10.2212498
+[INFO] [1793038513.026363658] [gps_reader]: GPS fix (quality 2) → lat 50.0457006, lon 10.2212499
+[INFO] [1793038514.027747904] [gps_reader]: GPS fix (quality 2) → lat 50.0457009, lon 10.2212502
+[INFO] [1793038516.026529534] [gps_reader]: GPS fix (quality 2) → lat 50.0457018, lon 10.2212508
+[INFO] [1793038518.026128978] [gps_reader]: GPS fix (quality 2) → lat 50.0457023, lon 10.2212516
+[INFO] [1793038519.026175314] [gps_reader]: GPS fix (quality 2) → lat 50.0457027, lon 10.2212520
+[INFO] [1793038521.026032084] [gps_reader]: GPS fix (quality 2) → lat 50.0457032, lon 10.2212525
+[INFO] [1793038522.026342632] [gps_reader]: GPS fix (quality 2) → lat 50.0457033, lon 10.2212526
+[INFO] [1793038523.028883064] [gps_reader]: GPS fix (quality 2) → lat 50.0457034, lon 10.2212526
+[INFO] [1793038525.028086510] [gps_reader]: GPS fix (quality 2) → lat 50.0457038, lon 10.2212529
+[INFO] [1793038527.026136897] [gps_reader]: GPS fix (quality 2) → lat 50.0457040, lon 10.2212527
+[INFO] [1793038528.026275700] [gps_reader]: GPS fix (quality 2) → lat 50.0457040, lon 10.2212524
+[INFO] [1793038530.026083235] [gps_reader]: GPS fix (quality 2) → lat 50.0457038, lon 10.2212520
+[INFO] [1793038532.026254877] [gps_reader]: GPS fix (quality 2) → lat 50.0457036, lon 10.2212517
+[INFO] [1793038534.026172801] [gps_reader]: GPS fix (quality 2) → lat 50.0457037, lon 10.2212515
+[INFO] [1793038536.026013886] [gps_reader]: GPS fix (quality 2) → lat 50.0457040, lon 10.2212515
+[INFO] [1793038538.026114649] [gps_reader]: GPS fix (quality 2) → lat 50.0457043, lon 10.2212514
+[INFO] [1793038539.026222631] [gps_reader]: GPS fix (quality 2) → lat 50.0457044, lon 10.2212515
+[INFO] [1793038540.028091268] [gps_reader]: GPS fix (quality 2) → lat 50.0457044, lon 10.2212516
+[INFO] [1793038542.026235036] [gps_reader]: GPS fix (quality 2) → lat 50.0457045, lon 10.2212518
+[INFO] [1793038544.026441487] [gps_reader]: GPS fix (quality 2) → lat 50.0457045, lon 10.2212522
+[INFO] [1793038546.026108850] [gps_reader]: GPS fix (quality 2) → lat 50.0457047, lon 10.2212526
+[INFO] [1793038547.026181958] [gps_reader]: GPS fix (quality 2) → lat 50.0457049, lon 10.2212528
+[INFO] [1793038549.026248110] [gps_reader]: GPS fix (quality 2) → lat 50.0457053, lon 10.2212530
+[INFO] [1793038550.026647412] [gps_reader]: GPS fix (quality 2) → lat 50.0457055, lon 10.2212531
+[INFO] [1793038551.027953759] [gps_reader]: GPS fix (quality 2) → lat 50.0457059, lon 10.2212533
+[INFO] [1793038553.026045937] [gps_reader]: GPS fix (quality 2) → lat 50.0457052, lon 10.2212525
+[INFO] [1793038554.026059852] [gps_reader]: GPS fix (quality 2) → lat 50.0457047, lon 10.2212506
+[INFO] [1793038555.026105067] [gps_reader]: GPS fix (quality 2) → lat 50.0457042, lon 10.2212479
+[INFO] [1793038557.026151317] [gps_reader]: GPS fix (quality 2) → lat 50.0457004, lon 10.2212400
+[INFO] [1793038558.027979473] [gps_reader]: GPS fix (quality 2) → lat 50.0456965, lon 10.2212401
+[INFO] [1793038560.026215094] [gps_reader]: GPS fix (quality 2) → lat 50.0456894, lon 10.2212388
+[INFO] [1793038562.028083064] [gps_reader]: GPS fix (quality 2) → lat 50.0456908, lon 10.2212376
+[INFO] [1793038564.026214801] [gps_reader]: GPS fix (quality 2) → lat 50.0456944, lon 10.2212357
+[INFO] [1793038566.028049410] [gps_reader]: GPS fix (quality 2) → lat 50.0456919, lon 10.2212302
+[INFO] [1793038568.026055961] [gps_reader]: GPS fix (quality 2) → lat 50.0456908, lon 10.2212238
+[INFO] [1793038569.026068053] [gps_reader]: GPS fix (quality 2) → lat 50.0456886, lon 10.2212198
+[INFO] [1793038570.026447440] [gps_reader]: GPS fix (quality 1) → lat 50.0456853, lon 10.2212167
+[INFO] [1793038572.025833678] [gps_reader]: GPS fix (quality 1) → lat 50.0456791, lon 10.2212104
+[INFO] [1793038573.026149461] [gps_reader]: GPS fix (quality 1) → lat 50.0456761, lon 10.2212063
+[INFO] [1793038574.026176797] [gps_reader]: GPS fix (quality 1) → lat 50.0456740, lon 10.2212028
+[INFO] [1793038576.026070517] [gps_reader]: GPS fix (quality 1) → lat 50.0456704, lon 10.2211986
+[INFO] [1793038577.027432348] [gps_reader]: GPS fix (quality 1) → lat 50.0456688, lon 10.2211971
+[INFO] [1793038579.026073159] [gps_reader]: GPS fix (quality 1) → lat 50.0456653, lon 10.2211940
+[INFO] [1793038580.026228238] [gps_reader]: GPS fix (quality 1) → lat 50.0456637, lon 10.2211924
+[INFO] [1793038582.027850233] [gps_reader]: GPS fix (quality 2) → lat 50.0456652, lon 10.2211940
+[INFO] [1793038584.026059232] [gps_reader]: GPS fix (quality 2) → lat 50.0456660, lon 10.2211912
+[INFO] [1793038585.026107364] [gps_reader]: GPS fix (quality 2) → lat 50.0456648, lon 10.2211898
+[INFO] [1793038586.028627208] [gps_reader]: GPS fix (quality 2) → lat 50.0456638, lon 10.2211889
+[INFO] [1793038588.026054811] [gps_reader]: GPS fix (quality 2) → lat 50.0456619, lon 10.2211860
+[INFO] [1793038590.026255215] [gps_reader]: GPS fix (quality 2) → lat 50.0456579, lon 10.2211832
+[INFO] [1793038591.026686095] [gps_reader]: GPS fix (quality 2) → lat 50.0456575, lon 10.2211822
+[INFO] [1793038593.026105891] [gps_reader]: GPS fix (quality 2) → lat 50.0456573, lon 10.2211811
+[INFO] [1793038595.026504131] [gps_reader]: GPS fix (quality 2) → lat 50.0456583, lon 10.2211783
+[INFO] [1793038597.025936401] [gps_reader]: GPS fix (quality 2) → lat 50.0456561, lon 10.2211780
+[INFO] [1793038598.026057461] [gps_reader]: GPS fix (quality 2) → lat 50.0456529, lon 10.2211751
+[INFO] [1793038599.026162163] [gps_reader]: GPS fix (quality 2) → lat 50.0456506, lon 10.2211693
+[INFO] [1793038600.026503221] [gps_reader]: GPS fix (quality 2) → lat 50.0456494, lon 10.2211631
+[INFO] [1793038602.026132285] [gps_reader]: GPS fix (quality 2) → lat 50.0456460, lon 10.2211555
+[INFO] [1793038604.026016915] [gps_reader]: GPS fix (quality 2) → lat 50.0456413, lon 10.2211568
+[INFO] [1793038605.026357123] [gps_reader]: GPS fix (quality 2) → lat 50.0456393, lon 10.2211581
+[INFO] [1793038607.026020375] [gps_reader]: GPS fix (quality 2) → lat 50.0456388, lon 10.2211559
+[INFO] [1793038608.026495629] [gps_reader]: GPS fix (quality 2) → lat 50.0456367, lon 10.2211553
+[INFO] [1793038610.025904117] [gps_reader]: GPS fix (quality 2) → lat 50.0456344, lon 10.2211485
+[INFO] [1793038611.025966749] [gps_reader]: GPS fix (quality 2) → lat 50.0456332, lon 10.2211471
+[INFO] [1793038612.026156619] [gps_reader]: GPS fix (quality 2) → lat 50.0456323, lon 10.2211454
+[INFO] [1793038613.026325132] [gps_reader]: GPS fix (quality 2) → lat 50.0456320, lon 10.2211427
+[INFO] [1793038615.025880519] [gps_reader]: GPS fix (quality 2) → lat 50.0456312, lon 10.2211366
+[INFO] [1793038616.026090690] [gps_reader]: GPS fix (quality 2) → lat 50.0456310, lon 10.2211332
+[INFO] [1793038617.026778367] [gps_reader]: GPS fix (quality 2) → lat 50.0456305, lon 10.2211306
+[INFO] [1793038619.026056588] [gps_reader]: GPS fix (quality 1) → lat 50.0456241, lon 10.2211280
+[INFO] [1793038620.028139856] [gps_reader]: GPS fix (quality 1) → lat 50.0456206, lon 10.2211259
+[INFO] [1793038622.026110220] [gps_reader]: GPS fix (quality 1) → lat 50.0456162, lon 10.2211207
+[INFO] [1793038623.027842013] [gps_reader]: GPS fix (quality 1) → lat 50.0456142, lon 10.2211176
+[INFO] [1793038625.026088041] [gps_reader]: GPS fix (quality 1) → lat 50.0456116, lon 10.2211189
+[INFO] [1793038626.026523186] [gps_reader]: GPS fix (quality 1) → lat 50.0456129, lon 10.2211189
+[INFO] [1793038628.026142868] [gps_reader]: GPS fix (quality 1) → lat 50.0456154, lon 10.2211213
+[INFO] [1793038629.026440136] [gps_reader]: GPS fix (quality 1) → lat 50.0456150, lon 10.2211226
+[INFO] [1793038631.026168239] [gps_reader]: GPS fix (quality 1) → lat 50.0456163, lon 10.2211262
+[INFO] [1793038633.026108627] [gps_reader]: GPS fix (quality 1) → lat 50.0456172, lon 10.2211301
+[INFO] [1793038635.025900405] [gps_reader]: GPS fix (quality 1) → lat 50.0456046, lon 10.2210955
+[INFO] [1793038636.026024784] [gps_reader]: GPS fix (quality 1) → lat 50.0455993, lon 10.2210747
+[INFO] [1793038638.026009933] [gps_reader]: GPS fix (quality 1) → lat 50.0455979, lon 10.2210681
+[INFO] [1793038639.026168418] [gps_reader]: GPS fix (quality 1) → lat 50.0455966, lon 10.2210620
+[INFO] [1793038641.026095632] [gps_reader]: GPS fix (quality 1) → lat 50.0456073, lon 10.2210823
+[INFO] [1793038643.026151170] [gps_reader]: GPS fix (quality 1) → lat 50.0456149, lon 10.2211042
+[INFO] [1793038644.027570706] [gps_reader]: GPS fix (quality 1) → lat 50.0456183, lon 10.2211116
+[INFO] [1793038646.025840566] [gps_reader]: GPS fix (quality 1) → lat 50.0456221, lon 10.2211326
+[INFO] [1793038647.026051268] [gps_reader]: GPS fix (quality 1) → lat 50.0456201, lon 10.2211366
+[INFO] [1793038648.028424508] [gps_reader]: GPS fix (quality 1) → lat 50.0456319, lon 10.2211693
+[INFO] [1793038650.026028812] [gps_reader]: GPS fix (quality 1) → lat 50.0456585, lon 10.2212371
+[INFO] [1793038651.026099395] [gps_reader]: GPS fix (quality 1) → lat 50.0456673, lon 10.2212596
+[INFO] [1793038652.027896779] [gps_reader]: GPS fix (quality 1) → lat 50.0456768, lon 10.2212767
+[INFO] [1793038654.026844002] [gps_reader]: GPS fix (quality 1) → lat 50.0456782, lon 10.2212973
+[INFO] [1793038655.027478542] [gps_reader]: GPS fix (quality 1) → lat 50.0456801, lon 10.2213112
+[INFO] [1793038657.026123450] [gps_reader]: GPS fix (quality 1) → lat 50.0456839, lon 10.2213235
+[INFO] [1793038658.026497143] [gps_reader]: GPS fix (quality 1) → lat 50.0456822, lon 10.2213028
+[INFO] [1793038659.027785800] [gps_reader]: GPS fix (quality 1) → lat 50.0456854, lon 10.2213020
+[INFO] [1793038660.034503151] [gps_reader]: GPS fix (quality 1) → lat 50.0456872, lon 10.2212923
+[INFO] [1793038662.026060342] [gps_reader]: GPS fix (quality 1) → lat 50.0456799, lon 10.2212670
+[INFO] [1793038663.026167974] [gps_reader]: GPS fix (quality 1) → lat 50.0456784, lon 10.2212533
+[INFO] [1793038665.026137809] [gps_reader]: GPS fix (quality 1) → lat 50.0456800, lon 10.2212448
+[INFO] [1793038666.026247985] [gps_reader]: GPS fix (quality 1) → lat 50.0456810, lon 10.2212381
+[INFO] [1793038667.025101884] [gps_reader]: No GPS fix yet…
+[INFO] [1793038673.025661977] [gps_reader]: No GPS fix yet…
+[INFO] [1793038679.025010800] [gps_reader]: No GPS fix yet…
+[INFO] [1793038684.025237753] [gps_reader]: No GPS fix yet…
+[INFO] [1793038689.025549639] [gps_reader]: No GPS fix yet…
+[INFO] [1793038695.024795384] [gps_reader]: No GPS fix yet…
+[INFO] [1793038700.025144883] [gps_reader]: No GPS fix yet…
+[INFO] [1793038705.025517649] [gps_reader]: No GPS fix yet…
+[INFO] [1793038711.025190075] [gps_reader]: No GPS fix yet…
+[INFO] [1793038717.024817198] [gps_reader]: No GPS fix yet…
+[INFO] [1793038722.025083022] [gps_reader]: No GPS fix yet…
+[INFO] [1793038728.025143214] [gps_reader]: No GPS fix yet…
+[INFO] [1793038733.026615381] [gps_reader]: No GPS fix yet…
+[INFO] [1793038739.025475229] [gps_reader]: No GPS fix yet…
+[INFO] [1793038744.025887551] [gps_reader]: No GPS fix yet…
+[INFO] [1793038750.025080473] [gps_reader]: No GPS fix yet…
+[INFO] [1793038755.025140000] [gps_reader]: No GPS fix yet…
+[INFO] [1793038760.025835885] [gps_reader]: No GPS fix yet…
+[INFO] [1793038766.025061912] [gps_reader]: No GPS fix yet…
+[INFO] [1793038771.025345525] [gps_reader]: No GPS fix yet…
+[INFO] [1793038776.026029713] [gps_reader]: No GPS fix yet…
+[INFO] [1793038782.025112234] [gps_reader]: No GPS fix yet…
+[INFO] [1793038788.025158181] [gps_reader]: No GPS fix yet…
+[INFO] [1793038793.025461753] [gps_reader]: No GPS fix yet…
+[INFO] [1793038799.025156141] [gps_reader]: No GPS fix yet…
+[INFO] [1793038804.025221827] [gps_reader]: No GPS fix yet…
+[INFO] [1793038809.025762050] [gps_reader]: No GPS fix yet…
+[INFO] [1793038815.025161798] [gps_reader]: No GPS fix yet…
+[INFO] [1793038821.024983404] [gps_reader]: No GPS fix yet…
+[INFO] [1793038826.025115679] [gps_reader]: No GPS fix yet…
+[INFO] [1793038831.026010834] [gps_reader]: No GPS fix yet…
+[INFO] [1793038837.025158373] [gps_reader]: No GPS fix yet…
+[INFO] [1793038843.025215649] [gps_reader]: No GPS fix yet…
+[INFO] [1793038849.025105349] [gps_reader]: No GPS fix yet…
+[INFO] [1793038854.025833966] [gps_reader]: No GPS fix yet…
+[INFO] [1793038860.025062638] [gps_reader]: No GPS fix yet…
+[INFO] [1793038865.025693125] [gps_reader]: No GPS fix yet…
+[INFO] [1793038871.025222300] [gps_reader]: No GPS fix yet…
+[INFO] [1793038877.025185217] [gps_reader]: No GPS fix yet…
+[INFO] [1793038882.025725332] [gps_reader]: No GPS fix yet…
+[INFO] [1793038887.025907478] [gps_reader]: No GPS fix yet…
+[INFO] [1793038893.025199318] [gps_reader]: No GPS fix yet…
+[INFO] [1793038899.025203242] [gps_reader]: No GPS fix yet…
+[INFO] [1793038905.025257831] [gps_reader]: No GPS fix yet…
+[INFO] [1793038911.025073914] [gps_reader]: No GPS fix yet…
+[INFO] [1793038917.024974154] [gps_reader]: No GPS fix yet…
+[INFO] [1793038922.025217914] [gps_reader]: No GPS fix yet…

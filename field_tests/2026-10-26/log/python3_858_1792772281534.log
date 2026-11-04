@@ -1,0 +1,7 @@
+[INFO] [1792772281.753786535] [odrive_driver]: Connecting to ODrive...
+[INFO] [1792772282.288375349] [odrive_driver]: ODrive connected.
+  LEFT_AXIS=0  RIGHT_AXIS=1
+  LEFT_POLARITY=1  RIGHT_POLARITY=-1
+  Wheel base=0.47m  radius=0.081m
+  Idle timeout=0.5s
+[INFO] [1792772370.810977733] [odrive_driver]: Shutting down...

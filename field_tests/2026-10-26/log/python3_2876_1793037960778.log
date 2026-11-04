@@ -1,0 +1,6 @@
+[INFO] [1793037961.047662747] [waypoint_recorder]: Recording waypoints into "square". Save with: ros2 service call /waypoints/save std_srvs/srv/Trigger
+[INFO] [1793038033.437016500] [waypoint_recorder]: Waypoint 1 saved (3 fixes, spread ±0.01 m) → /root/aditya_ws/waypoints/square.json
+[INFO] [1793038066.524307830] [waypoint_recorder]: Waypoint 2 saved (3 fixes, spread ±0.03 m) – +4.3 m east, +2.7 m north of waypoint 1 → /root/aditya_ws/waypoints/square.json
+[INFO] [1793038105.514338736] [waypoint_recorder]: Waypoint 3 saved (3 fixes, spread ±0.12 m) – +6.1 m east, +3.5 m north of waypoint 1 → /root/aditya_ws/waypoints/square.json
+[INFO] [1793038120.532890861] [waypoint_recorder]: Waypoint 4 saved (3 fixes, spread ±0.02 m) – +8.2 m east, +4.7 m north of waypoint 1 → /root/aditya_ws/waypoints/square.json
+[INFO] [1793038141.529721829] [waypoint_recorder]: Waypoint 5 saved (3 fixes, spread ±0.22 m) – +8.8 m east, +6.9 m north of waypoint 1 → /root/aditya_ws/waypoints/square.json

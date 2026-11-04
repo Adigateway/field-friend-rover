@@ -1,0 +1,8 @@
+[INFO] [1792772377.630182923] [robot_brain_bridge]: ESP32 enabled (gpio50=1, gpio216=1)
+[INFO] [1792772377.660861423] [robot_brain_bridge]: Reading Robot Brain on /dev/ttyTHS1 @ 115200, timeout 0.5s
+[WARN] [1792772377.703781760] [robot_brain_bridge]: E-STOP ACTIVE (no data from Robot Brain)
+[INFO] [1792772382.953867998] [robot_brain_bridge]: E-stop released
+[WARN] [1792772706.703997681] [robot_brain_bridge]: E-STOP ACTIVE (pressed: estop_1)
+[INFO] [1792772711.954036312] [robot_brain_bridge]: E-stop released
+[WARN] [1792772824.504110879] [robot_brain_bridge]: E-STOP ACTIVE (pressed: estop_1)
+[INFO] [1792772835.154023559] [robot_brain_bridge]: E-stop released

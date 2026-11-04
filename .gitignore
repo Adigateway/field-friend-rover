@@ -1,0 +1,15 @@
+# large or machine-specific
+downloads/
+jetson_backup/
+field_tests/*/bags/
+odrivetool_host_history.sqlite
+fieldfriend_report.txt
+# editor / OS
+.DS_Store
+~$*
+__pycache__/
+*.pyc
+# ROS build output
+aditya_ws/build/
+aditya_ws/install/
+aditya_ws/log/

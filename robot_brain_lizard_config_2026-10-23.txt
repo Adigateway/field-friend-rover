@@ -1,0 +1,53 @@
+# Original Lizard startup script read from the Zauberzeug Robot Brain (S/N 26) with "!?"
+# Read 2026-10-23 via Jetson Nano /dev/ttyTHS1 @ 115200 (ESP enabled: gpio50=1, gpio216=1)
+# "@xx" checksums removed. Bluetooth name reveals the robot ID: fieldfriend-ff3
+rdyp = Output(15)
+en3 = Output(12)
+bluetooth = Bluetooth("fieldfriend-ff3")
+can = Can(32, 33, 1000000)
+l = ODriveMotor(can, 0)
+r = ODriveMotor(can, 256)
+l.m_per_tick = 0.05567092651757189
+r.m_per_tick = 0.05567092651757189
+l.reversed = false
+r.reversed = true
+wheels = ODriveWheels(l, r)
+wheels.width = 0.47
+
+serial = Serial(26, 27, 115200, 1)
+p0 = Expander(serial, 25, 14)
+y_axis_motor = StepperMotor(5, 4)
+y_axis_alarm = Input(13)
+y_axis_end_l = p0.Input(21)
+y_axis_end_r = p0.Input(35)
+y_axis = MotorAxis(y_axis_motor, y_axis_end_r, y_axis_end_l)
+
+z_axis_motor = p0.StepperMotor(5, 4)
+z_axis_alarm = p0.Input(33)
+z_axis_end_t = p0.Input(25)
+z_axis_end_b = p0.Input(22)
+z_axis =  p0.MotorAxis(z_axis_motor, z_axis_end_t, z_axis_end_b)
+
+bms = p0.Serial(26, 27, 9600, 2)
+bms.unmute()
+
+estop_1 = Input(34)
+estop_2 = Input(35)
+battery_control_reset = p0.Output(15)
+battery_control_status = p0.Input(13)
+
+let stop do wheels.speed(0, 0); y_axis.stop(); z_axis.stop();end
+when estop_1.level == 0 then stop(); end
+when estop_2.level == 0 then stop(); end
+when core.last_message_age > 1000 then wheels.speed(0, 0); end
+when core.last_message_age > 20000 then stop(); end
+
+core.output("core.millis wheels.linear_speed:3 wheels.angular_speed:3 y_axis_end_l.level y_axis_end_r.level y_axis_motor.idle y_axis_motor.position y_axis_alarm.level z_axis_end_t.level z_axis_end_b.level z_axis_motor.idle z_axis_motor.position z_axis_alarm.level estop_1.level estop_2.level battery_control_status.level")
+rdyp.on()
+en3.on()
+
+# Live output at the time of reading (no e-stop cables, no CAN/ODrive connected):
+# core <ms> 0.000 0.000 0 0 true 0 0 0 0 true 0 0 0 0 0
+#   -> estop_1 = 0, estop_2 = 0 (e-stop ACTIVE: buttons unplugged = open circuit)
+# Repeated errors: "could not send CAN message" (stop() tries to stop the wheels over CAN; no ODrive on CAN)
+#                  'error in module "p0": checksum mismatch' (expander link, to investigate)

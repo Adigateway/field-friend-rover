@@ -1,0 +1,22 @@
+1793035505.1351895 [INFO] [launch]: All log files can be found below /root/.ros/log/2026-10-26-17-25-05-131391-fieldfriend-desktop-55
+1793035505.1356912 [INFO] [launch]: Default logging verbosity is set to INFO
+1793035506.5090494 [INFO] [bash-1]: process started with pid [56]
+1793035506.5099621 [INFO] [robot_brain_bridge-2]: process started with pid [58]
+1793035506.5105512 [INFO] [gps_reader_node-3]: process started with pid [60]
+1793035506.5111818 [INFO] [wifi_monitor_node-4]: process started with pid [62]
+1793035506.5117557 [INFO] [camera_publisher-5]: process started with pid [64]
+1793035506.5122359 [INFO] [camera_bridge_node-6]: process started with pid [66]
+1793035506.5127194 [INFO] [rosbridge_websocket-7]: process started with pid [68]
+1793035506.5132327 [INFO] [rosapi_node-8]: process started with pid [70]
+1793035511.4121993 [INFO] [odrive_motor_controller-9]: process started with pid [123]
+1793036042.2454555 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1793036042.4124892 [rosapi_node-8] Exiting due to SIGINT
+1793036042.4962761 [INFO] [bash-1]: process has finished cleanly [pid 56]
+1793036042.7622316 [ERROR] [wifi_monitor_node-4]: process has died [pid 62, exit code -2, cmd '/root/aditya_ws/install/wifi_monitor/lib/wifi_monitor/wifi_monitor_node --ros-args -r __node:=wifi_monitor'].
+1793036042.8007133 [ERROR] [gps_reader_node-3]: process has died [pid 60, exit code -2, cmd '/root/aditya_ws/install/gps_reader/lib/gps_reader/gps_reader_node --ros-args -r __node:=gps_reader'].
+1793036042.8974397 [INFO] [robot_brain_bridge-2]: process has finished cleanly [pid 58]
+1793036042.9025426 [INFO] [odrive_motor_controller-9]: process has finished cleanly [pid 123]
+1793036042.9163966 [INFO] [rosapi_node-8]: process has finished cleanly [pid 70]
+1793036042.9767935 [INFO] [rosbridge_websocket-7]: process has finished cleanly [pid 68]
+1793036043.0552804 [ERROR] [camera_publisher-5]: process has died [pid 64, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_publisher --ros-args -r __node:=camera_publisher --params-file /tmp/launch_params_292i9_lq'].
+1793036043.0576243 [ERROR] [camera_bridge_node-6]: process has died [pid 66, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_bridge_node --ros-args -r __node:=camera_bridge_node --params-file /tmp/launch_params_smtz7yys'].

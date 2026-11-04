@@ -1,0 +1,40 @@
+1792771960.0747230 [INFO] [launch]: All log files can be found below /root/.ros/log/2026-10-23-16-12-40-071755-fieldfriend-desktop-211
+1792771960.0751832 [INFO] [launch]: Default logging verbosity is set to INFO
+1792771961.3963208 [INFO] [python3-1]: process started with pid [212]
+1792771961.3982365 [INFO] [robot_brain_bridge-2]: process started with pid [214]
+1792771961.3997726 [INFO] [gps_reader_node-3]: process started with pid [216]
+1792771961.4012637 [INFO] [wifi_monitor_node-4]: process started with pid [218]
+1792771961.4027107 [INFO] [camera_publisher-5]: process started with pid [220]
+1792771961.4046295 [INFO] [camera_bridge_node-6]: process started with pid [222]
+1792771961.4062524 [INFO] [rosbridge_websocket-7]: process started with pid [224]
+1792771961.4068971 [INFO] [rosapi_node-8]: process started with pid [226]
+1792771961.7385929 [python3-1] Traceback (most recent call last):
+1792771961.7408731 [python3-1]   File "/usr/lib/python3.10/runpy.py", line 196, in _run_module_as_main
+1792771961.7530158 [python3-1]     return _run_code(code, main_globals, None,
+1792771961.7549829 [python3-1]   File "/usr/lib/python3.10/runpy.py", line 86, in _run_code
+1792771961.7586319 [python3-1]     exec(code, run_globals)
+1792771961.7597814 [python3-1]   File "/usr/lib/python3.10/http/server.py", line 1307, in <module>
+1792771961.7619004 [python3-1]     test(
+1792771961.7627666 [python3-1]   File "/usr/lib/python3.10/http/server.py", line 1258, in test
+1792771961.7649117 [python3-1]     with ServerClass(addr, HandlerClass) as httpd:
+1792771961.7661703 [python3-1]   File "/usr/lib/python3.10/socketserver.py", line 452, in __init__
+1792771961.7729306 [python3-1]     self.server_bind()
+1792771961.7737055 [python3-1]   File "/usr/lib/python3.10/http/server.py", line 1301, in server_bind
+1792771961.7782762 [python3-1]     return super().server_bind()
+1792771961.7815309 [python3-1]   File "/usr/lib/python3.10/http/server.py", line 137, in server_bind
+1792771961.7840958 [python3-1]     socketserver.TCPServer.server_bind(self)
+1792771961.7878685 [python3-1]   File "/usr/lib/python3.10/socketserver.py", line 466, in server_bind
+1792771961.7883639 [python3-1]     self.socket.bind(self.server_address)
+1792771961.7922499 [python3-1] OSError: [Errno 98] Address already in use
+1792771961.8662796 [ERROR] [python3-1]: process has died [pid 212, exit code 1, cmd 'python3 -m http.server 8080 --directory /root/aditya_ws/app_web'].
+1792771966.2928038 [INFO] [odrive_motor_controller-9]: process started with pid [299]
+1792772262.4160697 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1792772262.4793420 [rosapi_node-8] Exiting due to SIGINT
+1792772262.9599400 [ERROR] [wifi_monitor_node-4]: process has died [pid 218, exit code -2, cmd '/root/aditya_ws/install/wifi_monitor/lib/wifi_monitor/wifi_monitor_node --ros-args -r __node:=wifi_monitor'].
+1792772262.9630249 [ERROR] [gps_reader_node-3]: process has died [pid 216, exit code -2, cmd '/root/aditya_ws/install/gps_reader/lib/gps_reader/gps_reader_node --ros-args -r __node:=gps_reader'].
+1792772263.0791478 [INFO] [robot_brain_bridge-2]: process has finished cleanly [pid 214]
+1792772263.0849979 [INFO] [rosapi_node-8]: process has finished cleanly [pid 226]
+1792772263.1286137 [ERROR] [camera_bridge_node-6]: process has died [pid 222, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_bridge_node --ros-args -r __node:=camera_bridge_node --params-file /tmp/launch_params_4oh3regm'].
+1792772263.1319113 [INFO] [rosbridge_websocket-7]: process has finished cleanly [pid 224]
+1792772263.1357534 [INFO] [odrive_motor_controller-9]: process has finished cleanly [pid 299]
+1792772263.1554134 [ERROR] [camera_publisher-5]: process has died [pid 220, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_publisher --ros-args -r __node:=camera_publisher --params-file /tmp/launch_params_nm8ubtfj'].

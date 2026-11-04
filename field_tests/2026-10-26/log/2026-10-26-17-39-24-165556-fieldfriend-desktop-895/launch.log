@@ -1,0 +1,22 @@
+1793036364.1685879 [INFO] [launch]: All log files can be found below /root/.ros/log/2026-10-26-17-39-24-165556-fieldfriend-desktop-895
+1793036364.1690590 [INFO] [launch]: Default logging verbosity is set to INFO
+1793036365.4048131 [INFO] [bash-1]: process started with pid [896]
+1793036365.4055045 [INFO] [robot_brain_bridge-2]: process started with pid [898]
+1793036365.4060137 [INFO] [gps_reader_node-3]: process started with pid [900]
+1793036365.4064703 [INFO] [wifi_monitor_node-4]: process started with pid [902]
+1793036365.4068820 [INFO] [camera_publisher-5]: process started with pid [904]
+1793036365.4072714 [INFO] [camera_bridge_node-6]: process started with pid [906]
+1793036365.4077456 [INFO] [rosbridge_websocket-7]: process started with pid [908]
+1793036365.4082062 [INFO] [rosapi_node-8]: process started with pid [910]
+1793036370.3242304 [INFO] [odrive_motor_controller-9]: process started with pid [987]
+1793036597.3442545 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1793036597.4573646 [rosapi_node-8] Exiting due to SIGINT
+1793036597.5569930 [INFO] [bash-1]: process has finished cleanly [pid 896]
+1793036597.8456519 [ERROR] [wifi_monitor_node-4]: process has died [pid 902, exit code -2, cmd '/root/aditya_ws/install/wifi_monitor/lib/wifi_monitor/wifi_monitor_node --ros-args -r __node:=wifi_monitor'].
+1793036597.8911116 [ERROR] [gps_reader_node-3]: process has died [pid 900, exit code -2, cmd '/root/aditya_ws/install/gps_reader/lib/gps_reader/gps_reader_node --ros-args -r __node:=gps_reader'].
+1793036597.9845688 [INFO] [robot_brain_bridge-2]: process has finished cleanly [pid 898]
+1793036597.9871070 [INFO] [rosapi_node-8]: process has finished cleanly [pid 910]
+1793036598.0380731 [INFO] [rosbridge_websocket-7]: process has finished cleanly [pid 908]
+1793036598.0409400 [ERROR] [camera_bridge_node-6]: process has died [pid 906, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_bridge_node --ros-args -r __node:=camera_bridge_node --params-file /tmp/launch_params_z9t6dt7p'].
+1793036598.0633526 [ERROR] [camera_publisher-5]: process has died [pid 904, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_publisher --ros-args -r __node:=camera_publisher --params-file /tmp/launch_params_1pqjghta'].
+1793036598.0797801 [INFO] [odrive_motor_controller-9]: process has finished cleanly [pid 987]

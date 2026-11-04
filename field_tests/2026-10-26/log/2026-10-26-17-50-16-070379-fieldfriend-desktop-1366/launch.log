@@ -1,0 +1,22 @@
+1793037016.0735214 [INFO] [launch]: All log files can be found below /root/.ros/log/2026-10-26-17-50-16-070379-fieldfriend-desktop-1366
+1793037016.0739889 [INFO] [launch]: Default logging verbosity is set to INFO
+1793037017.3248806 [INFO] [bash-1]: process started with pid [1367]
+1793037017.3259945 [INFO] [robot_brain_bridge-2]: process started with pid [1369]
+1793037017.3270328 [INFO] [gps_reader_node-3]: process started with pid [1371]
+1793037017.3284652 [INFO] [wifi_monitor_node-4]: process started with pid [1373]
+1793037017.3294008 [INFO] [camera_publisher-5]: process started with pid [1375]
+1793037017.3306880 [INFO] [camera_bridge_node-6]: process started with pid [1377]
+1793037017.3320878 [INFO] [rosbridge_websocket-7]: process started with pid [1379]
+1793037017.3344116 [INFO] [rosapi_node-8]: process started with pid [1381]
+1793037022.2527730 [INFO] [odrive_motor_controller-9]: process started with pid [1458]
+1793038926.4484794 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1793038926.5612221 [rosapi_node-8] Exiting due to SIGINT
+1793038926.6989095 [INFO] [bash-1]: process has finished cleanly [pid 1367]
+1793038926.9001894 [ERROR] [wifi_monitor_node-4]: process has died [pid 1373, exit code -2, cmd '/root/aditya_ws/install/wifi_monitor/lib/wifi_monitor/wifi_monitor_node --ros-args -r __node:=wifi_monitor'].
+1793038927.0161324 [ERROR] [gps_reader_node-3]: process has died [pid 1371, exit code -2, cmd '/root/aditya_ws/install/gps_reader/lib/gps_reader/gps_reader_node --ros-args -r __node:=gps_reader'].
+1793038927.1209025 [INFO] [robot_brain_bridge-2]: process has finished cleanly [pid 1369]
+1793038927.1691616 [INFO] [rosapi_node-8]: process has finished cleanly [pid 1381]
+1793038927.2048137 [ERROR] [camera_bridge_node-6]: process has died [pid 1377, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_bridge_node --ros-args -r __node:=camera_bridge_node --params-file /tmp/launch_params_nj55m2l_'].
+1793038927.2370145 [ERROR] [camera_publisher-5]: process has died [pid 1375, exit code 1, cmd '/root/aditya_ws/install/camera_node/lib/camera_node/camera_publisher --ros-args -r __node:=camera_publisher --params-file /tmp/launch_params_4ynn4gqw'].
+1793038927.2453854 [INFO] [rosbridge_websocket-7]: process has finished cleanly [pid 1379]
+1793038927.2476127 [INFO] [odrive_motor_controller-9]: process has finished cleanly [pid 1458]
