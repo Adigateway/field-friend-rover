@@ -273,7 +273,12 @@ class FieldFriendODriveDriver(Node):
     # Speed ramp: gentle acceleration AND braking. Hard braking makes the motors feed energy back
     # into the supply (voltage spikes; there is no brake resistor).
     MAX_ACCEL      = 2.0    # turns/s² per track (0 → 0.8 turns/s in 0.4 s)
-    STATE_CHECK_INTERVAL = 0.5  # s, how often the motor states are re-read while driving
+    # Re-read the motor states this often while driving, so a motor that switched itself off
+    # is noticed within 0.1 s and the other one can be stopped before the robot lurches
+    STATE_CHECK_INTERVAL = 0.1  # s
+    # Turning on the spot: slower tracks mean a smaller back-voltage, so a sudden blockage
+    # causes a smaller current jump (I = (U_applied - U_induced) / R)
+    SPIN_MAX_WHEEL_SPEED = 0.5  # turns/s per track when (almost) not driving forward
 
     def __init__(self):
         super().__init__('field_friend_odrive_driver')
@@ -281,7 +286,8 @@ class FieldFriendODriveDriver(Node):
         # ROS parameters (fall back to the class defaults above)
         for name in ('LEFT_AXIS', 'RIGHT_AXIS', 'LEFT_POLARITY', 'RIGHT_POLARITY',
                      'WHEEL_BASE', 'WHEEL_RADIUS', 'MAX_WHEEL_SPEED',
-                     'MIN_WHEEL_SPEED', 'IDLE_TIMEOUT', 'CONTROL_RATE', 'MAX_ACCEL'):
+                     'MIN_WHEEL_SPEED', 'IDLE_TIMEOUT', 'CONTROL_RATE', 'MAX_ACCEL',
+                     'SPIN_MAX_WHEEL_SPEED'):
             default = getattr(self, name)
             value = self.declare_parameter(name.lower(), default).value
             setattr(self, name, type(default)(value))
@@ -297,6 +303,7 @@ class FieldFriendODriveDriver(Node):
         self._target         = (0.0, 0.0)         # wanted (left, right) turns/s, set by /cmd_vel
         self._current        = (0.0, 0.0)         # ramped value last sent to the ODrive
         self._axes_ready     = False              # both axes known to be in closed loop
+        self._fault          = False              # a motor dropped out: both stopped until released
         self._last_state_check = 0.0
 
         # Odometry state (odom frame = where the driver was started)
@@ -427,9 +434,12 @@ class FieldFriendODriveDriver(Node):
             v_left_ts  *= scale
             v_right_ts *= scale
 
-        # Hard clamp to protect motors
-        v_left_ts  = max(-self.MAX_WHEEL_SPEED, min(self.MAX_WHEEL_SPEED, v_left_ts))
-        v_right_ts = max(-self.MAX_WHEEL_SPEED, min(self.MAX_WHEEL_SPEED, v_right_ts))
+        # Hard clamp to protect motors (lower when turning on the spot)
+        limit = self.MAX_WHEEL_SPEED
+        if abs(v) < 0.05:
+            limit = min(limit, self.SPIN_MAX_WHEEL_SPEED)
+        v_left_ts  = max(-limit, min(limit, v_left_ts))
+        v_right_ts = max(-limit, min(limit, v_right_ts))
 
         # No USB here: the command loop sends it
         with self._lock:
@@ -607,11 +617,21 @@ class FieldFriendODriveDriver(Node):
                 continue
             with self._lock:
                 target = self._target
+            if self._fault:
+                # Stay stopped until the driver releases the controls (target back to zero)
+                if target == (0.0, 0.0):
+                    self._fault = False
+                    self.get_logger().info("Controls released – motors may be driven again")
+                continue
             current = tuple(c + max(-max_step, min(max_step, t - c))
                             for c, t in zip(self._current, target))
             if current == self._current and current == (0.0, 0.0):
                 continue                        # standing still: no USB traffic
-            self._drive(*current)
+            if not self._drive(*current):
+                self._current = (0.0, 0.0)
+                continue
+            if current == (0.0, 0.0):
+                self._reset_integrators()       # just came to a stop
             self._current = current
 
     # =========================================================================
@@ -621,37 +641,78 @@ class FieldFriendODriveDriver(Node):
     def _get_axis(self, index: int):
         return self.odrv.axis0 if index == 0 else self.odrv.axis1
 
-    def _drive(self, left_turns_s: float, right_turns_s: float):
-        """Apply velocities; (re-)enable closed loop only when needed."""
+    def _drive(self, left_turns_s: float, right_turns_s: float) -> bool:
+        """Apply velocities; (re-)enable closed loop only when needed.
+        Returns False if nothing was sent (a motor dropped out, or a USB error)."""
         try:
             with self._io_lock:
                 left_axis  = self._get_axis(self.LEFT_AXIS)
                 right_axis = self._get_axis(self.RIGHT_AXIS)
+                axes = (('left', left_axis), ('right', right_axis))
 
                 # Reading the states costs USB time, so only check them now and then
                 now = time.time()
                 if not self._axes_ready or now - self._last_state_check > self.STATE_CHECK_INTERVAL:
                     self._last_state_check = now
-                    ready = True
-                    for name, axis in (('left', left_axis), ('right', right_axis)):
-                        if axis.current_state != 8:
+                    off = [name for name, axis in axes if axis.current_state != 8]
+                    if self._axes_ready and off:
+                        # A motor switched itself off while driving: stop the other one too,
+                        # otherwise it keeps pushing and the robot lurches
+                        self._motor_fault(off, axes)
+                        return False
+                    for name, axis in axes:
+                        if name in off:
                             self._enable_axis(name, axis)
-                            ready = False
-                    self._axes_ready = ready
+                    self._axes_ready = not off
 
                 left_axis.controller.input_vel  = left_turns_s  * self.LEFT_POLARITY
                 right_axis.controller.input_vel = right_turns_s * self.RIGHT_POLARITY
 
             with self._lock:
                 self._motors_running = (left_turns_s, right_turns_s) != (0.0, 0.0)
+            return True
 
         except Exception as e:
             self._axes_ready = False
             self.get_logger().warn(f"Drive error: {e}", throttle_duration_sec=2.0)
+            return False
+
+    def _motor_fault(self, off, axes):
+        """One motor dropped out of closed loop while driving: stop both, report why."""
+        for name, axis in axes:
+            axis.controller.input_vel = 0.0
+            if name not in off:
+                axis.requested_state = 1        # idle: no more force from the healthy side
+        reasons = ', '.join(f"{name}: axis={hex(int(axis.error))} motor={hex(int(axis.motor.error))}"
+                            for name, axis in axes if name in off)
+        self.get_logger().error(f"{' and '.join(off)} motor switched off while driving ({reasons}) – "
+                                "both motors stopped. Release the controls to drive again.")
+        self._axes_ready = False
+        # The target is left alone on purpose: the fault ends only when the driver lets go
+        # (the app sends zero, or the 0.5 s watchdog zeroes it), not while a button is held
+        self._fault = True
+        with self._lock:
+            self._motors_running = False
+
+    def _reset_integrators(self):
+        """Forget the force the speed controllers built up (e.g. while stuck), so no current
+        keeps flowing at standstill and nothing is released with a jerk on the next command."""
+        try:
+            with self._io_lock:
+                for axis in (self.odrv.axis0, self.odrv.axis1):
+                    axis.controller.vel_integrator_torque = 0.0
+        except Exception as e:
+            self.get_logger().warn(f"Integrator reset failed: {e}", throttle_duration_sec=10.0)
 
     # Axis errors that are transient on the ODrive v3.6 and safe to clear automatically:
     # CURRENT_MEASUREMENT_TIMEOUT (0x08) and its consequence MOTOR_DISARMED (0x20).
     AUTO_CLEAR_AXIS_ERRORS = 0x08 | 0x20
+    # A short current overshoot (a blocked track) switches a motor off with axis MOTOR_FAILED (0x40)
+    # + motor CURRENT_LIMIT_VIOLATION (0x1000). Cleared automatically, but only on a new command
+    # after the controls were released, and only once per OVERCURRENT_CLEAR_INTERVAL.
+    OVERCURRENT_AXIS_ERROR  = 0x40
+    OVERCURRENT_MOTOR_ERROR = 0x1000
+    OVERCURRENT_CLEAR_INTERVAL = 10.0  # s
 
     def _enable_axis(self, name, axis):
         """Request closed loop; report (and for transient errors, clear) ODrive errors."""
@@ -660,12 +721,19 @@ class FieldFriendODriveDriver(Node):
             now = time.time()
             last = self._last_clear.get(name, 0.0)
             transient = errors[0] & ~self.AUTO_CLEAR_AXIS_ERRORS == 0 and not any(errors[1:])
+            overcurrent = (errors[0] & ~(self.AUTO_CLEAR_AXIS_ERRORS | self.OVERCURRENT_AXIS_ERROR) == 0
+                           and errors[1] == self.OVERCURRENT_MOTOR_ERROR and not any(errors[2:]))
             text = (f"{name} motor refuses closed loop – ODrive errors: axis={hex(errors[0])} "
                     f"motor={hex(errors[1])} encoder={hex(errors[2])} controller={hex(errors[3])}")
             if transient and now - last > 2.0:
                 self.get_logger().warn(text + " → transient, clearing and retrying")
                 axis.error = 0
                 self._last_clear[name] = now
+            elif overcurrent and now - self._last_clear.get(name + '_oc', 0.0) > self.OVERCURRENT_CLEAR_INTERVAL:
+                self.get_logger().warn(text + " → current overshoot (blocked track), clearing and retrying")
+                axis.motor.error = 0
+                axis.error = 0
+                self._last_clear[name + '_oc'] = now
             else:
                 self.get_logger().error(text + " → NOT cleared automatically", throttle_duration_sec=2.0)
                 return
