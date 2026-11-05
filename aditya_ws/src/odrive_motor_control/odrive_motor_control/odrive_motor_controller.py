@@ -363,6 +363,15 @@ class FieldFriendODriveDriver(Node):
         if self.declare_parameter('sensors', True).value:
             self._sensors_pub = self.create_publisher(String, '/sensors/odrive', 10)
 
+        # Speed controller gains, changeable while driving (for tuning with the motor plot):
+        #   ros2 param set /field_friend_odrive_driver left_vel_gain 0.5
+        # Applied to the ODrive's RAM only – a power cycle restores the saved gains.
+        # -1 = leave the ODrive's current value.
+        for side in ('left', 'right'):
+            for gain in ('vel_gain', 'vel_integrator_gain'):
+                self.declare_parameter(f'{side}_{gain}', -1.0)
+        self.add_on_set_parameters_callback(self._on_gain_change)
+
         # Watchdog thread
         self._watchdog = threading.Thread(target=self._watchdog_loop, daemon=True)
         self._watchdog.start()
@@ -374,6 +383,27 @@ class FieldFriendODriveDriver(Node):
     # =========================================================================
     # Callbacks
     # =========================================================================
+
+    def _on_gain_change(self, params):
+        """Write left/right speed controller gains to the ODrive when the parameters change."""
+        from rcl_interfaces.msg import SetParametersResult
+        for p in params:
+            side, _, gain = p.name.partition('_')
+            if side not in ('left', 'right') or gain not in ('vel_gain', 'vel_integrator_gain'):
+                continue
+            value = float(p.value)
+            if value < 0:
+                continue                         # -1: keep the ODrive's value
+            if self.odrv is None:
+                return SetParametersResult(successful=False, reason='ODrive not connected')
+            try:
+                with self._io_lock:
+                    axis = self._get_axis(self.LEFT_AXIS if side == 'left' else self.RIGHT_AXIS)
+                    setattr(axis.controller.config, gain, value)
+                self.get_logger().info(f"{side} {gain} = {value} (not saved; a power cycle restores the saved value)")
+            except Exception as e:
+                return SetParametersResult(successful=False, reason=str(e))
+        return SetParametersResult(successful=True)
 
     def _estop_callback(self, msg: Bool):
         was_active = self.e_stop_active
