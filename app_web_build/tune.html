@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Friend – Speed Controller Tuning</title>
+<!-- Diagnostics page for tuning the ODrive speed controllers (PI) with Ziegler–Nichols.
+     - Set K_p (vel_gain) and K_i (vel_integrator_gain) per track: written live to the ODrive through the
+       driver's ROS parameters (/odrive_driver/set_parameters). Not saved: a power cycle restores the saved gains.
+     - Step test: publishes /cmd_vel for a few seconds, then stops by itself.
+     - After each step the white line (speed actual) is analysed: oscillation period and whether the
+       swings die out, stay constant (= K_cr) or grow. Results go into the table; "Save" downloads CSV.
+     Data: /odrive/telemetry (20 Hz) via rosbridge on port 9090. No external libraries. -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:#111; color:#ddd; font:13px/1.35 -apple-system,Segoe UI,Roboto,sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 12px; background:#1b1b1b; }
+  header h1 { font-size:15px; margin:0 8px 0 0; }
+  #status { color:#999; }
+  button { padding:6px 11px; border:0; border-radius:8px; background:#333; color:#fff; font:600 13px sans-serif; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.blue { background:#1565c0; } button.green { background:#2e7d32; } button.red { background:#c62828; } button.on { background:#1565c0; }
+  input[type=number] { width:76px; padding:5px 6px; border-radius:6px; border:1px solid #444; background:#222; color:#fff; font:13px sans-serif; }
+  .wrap { padding:8px 12px; display:grid; gap:8px; grid-template-columns: 1fr; }
+  .card { background:#1b1b1b; border-radius:10px; padding:10px 12px; }
+  .card h2 { font-size:13px; margin:0 0 8px; color:#fff; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:4px 0; }
+  .lbl { width:74px; color:#bbb; }
+  .muted { color:#999; }
+  .sides { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:8px; }
+  canvas { width:100%; height:240px; display:block; background:#161616; border-radius:8px; }
+  table { border-collapse:collapse; width:100%; font-size:12px; }
+  th, td { padding:4px 6px; border-bottom:1px solid #2a2a2a; text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  .tag { padding:1px 6px; border-radius:6px; font-weight:600; }
+  .damped { background:#2e7d32; } .constant { background:#ef6c00; } .growing { background:#c62828; } .none { background:#444; }
+  .tablewrap { overflow-x:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎛️ Speed controller tuning</h1>
+  <span id="status">connecting…</span>
+  <span class="muted" style="margin-left:auto">PI controller: G<sub>R</sub>(s) = K<sub>R</sub>·(1 + 1/(T<sub>I</sub>·s)) · K<sub>p</sub> = K<sub>R</sub>, K<sub>i</sub> = K<sub>R</sub>/T<sub>I</sub></span>
+</header>
+
+<div class="wrap">
+  <!-- gains + step test -->
+  <div class="sides">
+    <div class="card" id="card-left"></div>
+    <div class="card" id="card-right"></div>
+  </div>
+
+  <div class="card">
+    <h2>Step test (drives, then stops by itself)</h2>
+    <div class="row">
+      <span class="lbl">Speed</span><input type="number" id="stepSpeed" value="0.15" step="0.05" min="0.05" max="0.4"> m/s
+      <span class="lbl" style="width:auto;margin-left:10px">Duration</span><input type="number" id="stepDur" value="5" step="1" min="1" max="10"> s
+      <button class="blue" id="fwd">▲ Forward step</button>
+      <button class="blue" id="back">▼ Backward step</button>
+      <button class="red" id="stop">■ Stop</button>
+      <span id="stepState" class="muted"></span>
+    </div>
+    <div class="muted">Keep a hand on the e-stop. The red current line must stay clearly below 20 A, otherwise the controller is saturated and the test is not valid (use a smaller speed).</div>
+  </div>
+
+  <!-- live plots -->
+  <div class="sides">
+    <div class="card"><canvas id="plot-left"></canvas></div>
+    <div class="card"><canvas id="plot-right"></canvas></div>
+  </div>
+  <div class="muted" style="padding:0 2px">
+    <span style="color:#90caf9">━ w: speed wanted</span> &nbsp; <span style="color:#fff">━ y: speed actual</span> (turns/s, left scale) &nbsp;
+    <span style="color:#ef5350">━ u: current</span> (A, right scale) &nbsp; · last <select id="win"><option>6</option><option selected>10</option><option>20</option></select> s
+    &nbsp; · <label><input type="checkbox" id="freeze"> freeze on last step</label>
+  </div>
+
+  <!-- results -->
+  <div class="card">
+    <h2>Step results <span class="muted">(analysis of the white line y while the speed is held)</span></h2>
+    <div class="tablewrap"><table id="results">
+      <thead><tr><th>#</th><th>time</th><th>side</th><th>K<sub>p</sub></th><th>K<sub>i</sub></th><th>swings</th><th>period T</th>
+        <th>decay ratio</th><th>verdict</th><th>max current</th><th>steady speed / wanted</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="muted" style="margin-top:6px">
+      decay ratio = height of the last swing ÷ the first. &lt; 0.7: dies out (raise K<sub>p</sub>) · 0.7–1.3: <b>constant = K<sub>cr</sub></b> · &gt; 1.3: growing (too far).
+      The analysis is a help; also trust what you see and hear (a fast buzz may be quicker than the 20 Hz plot can show).
+    </div>
+    <div class="row" style="margin-top:8px"><button class="green" id="save">💾 Save (CSV)</button><button id="clear">Clear</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var NODE = '/odrive_driver';
+  var ws = null, wsOpen = false, reqId = 0, pending = {};
+  var data = [], gains = null, steps = [], stepRun = null, frozen = null;
+  var statusEl = document.getElementById('status');
+
+  // ── rosbridge ─────────────────────────────────────────────────────────────
+  function connect() {
+    ws = new WebSocket('ws://' + location.hostname + ':9090');
+    ws.onopen = function () {
+      wsOpen = true; statusEl.textContent = 'connected';
+      send({op: 'subscribe', topic: '/odrive/telemetry', type: 'std_msgs/msg/String'});
+      send({op: 'advertise', topic: '/cmd_vel', type: 'geometry_msgs/msg/Twist'});
+    };
+    ws.onmessage = function (e) {
+      var m = JSON.parse(e.data);
+      if (m.op === 'publish' && m.topic === '/odrive/telemetry') {
+        var s = JSON.parse(m.msg.data); data.push(s);
+        if (data.length > 20 * 60 * 30) data.shift();
+        if (s.gains) { gains = s.gains; showGains(); }
+      } else if (m.op === 'service_response' && pending[m.id]) {
+        pending[m.id](m); delete pending[m.id];
+      }
+    };
+    ws.onclose = function () { wsOpen = false; statusEl.textContent = 'disconnected – retrying…'; setTimeout(connect, 2000); };
+  }
+  function send(o) { if (wsOpen) ws.send(JSON.stringify(o)); }
+  connect();
+
+  // ── gain cards ────────────────────────────────────────────────────────────
+  ['left', 'right'].forEach(function (side) {
+    var c = document.getElementById('card-' + side), S = side.toUpperCase();
+    c.innerHTML =
+      '<h2>' + S + ' track</h2>' +
+      '<div class="row"><span class="lbl">now</span><span id="' + side + '-now" class="muted">–</span></div>' +
+      '<div class="row"><span class="lbl">K<sub>p</sub></span>' +
+        '<button data-k="' + side + '-kp" data-f="0.77">−</button><input type="number" id="' + side + '-kp" step="0.05" min="0">' +
+        '<button data-k="' + side + '-kp" data-f="1.3">+30 %</button>' +
+        '<span class="muted">vel_gain (Nm per turn/s)</span></div>' +
+      '<div class="row"><span class="lbl">K<sub>i</sub></span>' +
+        '<input type="number" id="' + side + '-ki" step="0.1" min="0"><button id="' + side + '-ioff">I off (0)</button>' +
+        '<span class="muted">vel_integrator_gain</span></div>' +
+      '<div class="row"><span class="lbl"></span><button class="green" id="' + side + '-apply">Apply to ' + S + '</button>' +
+        '<span id="' + side + '-msg" class="muted"></span></div>' +
+      '<hr style="border:0;border-top:1px solid #2a2a2a;margin:10px 0">' +
+      '<div class="row"><b>Ziegler–Nichols (PI)</b></div>' +
+      '<div class="row"><span class="lbl">K<sub>cr</sub></span><input type="number" id="' + side + '-kcr" step="0.05" min="0">' +
+        '<span class="lbl" style="width:auto">T<sub>cr</sub></span><input type="number" id="' + side + '-tcr" step="0.01" min="0"> s</div>' +
+      '<div class="row"><span class="lbl"></span><span id="' + side + '-zn" class="muted">K<sub>R</sub> = 0.45·K<sub>cr</sub>, T<sub>I</sub> = 0.83·T<sub>cr</sub>, K<sub>i</sub> = K<sub>R</sub>/T<sub>I</sub></span></div>' +
+      '<div class="row"><span class="lbl"></span><button id="' + side + '-znuse">Put into K<sub>p</sub> / K<sub>i</sub></button></div>';
+  });
+  var filled = {left: false, right: false};
+  function showGains() {
+    ['left', 'right'].forEach(function (side) {
+      var g = gains[side];
+      document.getElementById(side + '-now').innerHTML = 'K<sub>p</sub> = ' + g.vel_gain + ', K<sub>i</sub> = ' + g.vel_integrator_gain +
+        (g.vel_integrator_gain > 0 ? '  →  K<sub>R</sub> = ' + g.vel_gain + ', T<sub>I</sub> = ' + (g.vel_gain / g.vel_integrator_gain).toFixed(3) + ' s' : '  (pure P)');
+      if (!filled[side]) {   // fill the inputs once with the ODrive's values
+        document.getElementById(side + '-kp').value = g.vel_gain;
+        document.getElementById(side + '-ki').value = g.vel_integrator_gain;
+        filled[side] = true;
+      }
+    });
+  }
+  document.querySelectorAll('button[data-k]').forEach(function (b) {
+    b.onclick = function () {
+      var inp = document.getElementById(b.dataset.k), v = parseFloat(inp.value) || 0;
+      inp.value = Math.round(v * parseFloat(b.dataset.f) * 100) / 100;
+    };
+  });
+  function setParams(side, kp, ki, done) {
+    var id = 'p' + (++reqId);
+    pending[id] = function (m) {
+      var ok = m.result && m.values && m.values.results && m.values.results.every(function (r) { return r.successful; });
+      var reason = ok ? '' : ((m.values && m.values.results || []).map(function (r) { return r.reason; }).join(' ') || m.values || 'failed');
+      done(ok, reason);
+    };
+    send({op: 'call_service', id: id, service: NODE + '/set_parameters', type: 'rcl_interfaces/srv/SetParameters',
+          args: {parameters: [
+            {name: side + '_vel_gain', value: {type: 3, double_value: kp}},
+            {name: side + '_vel_integrator_gain', value: {type: 3, double_value: ki}}]}});
+  }
+  ['left', 'right'].forEach(function (side) {
+    var msg = document.getElementById(side + '-msg');
+    document.getElementById(side + '-apply').onclick = function () {
+      var kp = parseFloat(document.getElementById(side + '-kp').value), ki = parseFloat(document.getElementById(side + '-ki').value);
+      if (!(kp >= 0) || !(ki >= 0)) { msg.textContent = 'enter numbers ≥ 0'; return; }
+      if (kp > 3 && !confirm('K_p = ' + kp + ' is high. Apply anyway?')) return;
+      msg.textContent = 'sending…';
+      setParams(side, kp, ki, function (ok, reason) { msg.textContent = ok ? '✓ applied (not saved)' : '✗ ' + reason; });
+    };
+    document.getElementById(side + '-ioff').onclick = function () { document.getElementById(side + '-ki').value = 0; };
+    function zn() {
+      var kcr = parseFloat(document.getElementById(side + '-kcr').value), tcr = parseFloat(document.getElementById(side + '-tcr').value);
+      if (!(kcr > 0 && tcr > 0)) return null;
+      var kr = 0.45 * kcr, ti = 0.83 * tcr; return {kp: Math.round(kr * 1000) / 1000, ki: Math.round(kr / ti * 1000) / 1000, ti: ti};
+    }
+    ['kcr', 'tcr'].forEach(function (k) {
+      document.getElementById(side + '-' + k).oninput = function () {
+        var r = zn(); if (r) document.getElementById(side + '-zn').innerHTML =
+          'K<sub>R</sub> = ' + r.kp + ', T<sub>I</sub> = ' + r.ti.toFixed(3) + ' s → K<sub>p</sub> = ' + r.kp + ', K<sub>i</sub> = ' + r.ki;
+      };
+    });
+    document.getElementById(side + '-znuse').onclick = function () {
+      var r = zn(); if (!r) { msg.textContent = 'enter K_cr and T_cr first'; return; }
+      document.getElementById(side + '-kp').value = r.kp; document.getElementById(side + '-ki').value = r.ki;
+      msg.textContent = 'filled in – press Apply';
+    };
+  });
+
+  // ── step test ─────────────────────────────────────────────────────────────
+  var stepState = document.getElementById('stepState');
+  function twist(v) { send({op: 'publish', topic: '/cmd_vel', msg: {linear: {x: v, y: 0, z: 0}, angular: {x: 0, y: 0, z: 0}}}); }
+  function startStep(dir) {
+    if (stepRun) return;
+    var v = dir * Math.min(0.4, Math.abs(parseFloat(document.getElementById('stepSpeed').value) || 0.15));
+    var dur = Math.min(10, Math.max(1, parseFloat(document.getElementById('stepDur').value) || 5));
+    var t0 = Date.now() / 1000, g = gains ? JSON.parse(JSON.stringify(gains)) : null;
+    stepRun = {t0: t0, dur: dur, v: v, gains: g, timer: setInterval(function () {
+      var left = dur - (Date.now() / 1000 - t0);
+      if (left <= 0) { stopStep(true); return; }
+      twist(v); stepState.textContent = 'driving ' + v.toFixed(2) + ' m/s · ' + left.toFixed(1) + ' s left';
+    }, 100)};
+    twist(v); setButtons();
+  }
+  function stopStep(finished) {
+    if (!stepRun) { twist(0); return; }
+    clearInterval(stepRun.timer); twist(0); twist(0);
+    var run = stepRun; stepRun = null; setButtons();
+    stepState.textContent = finished ? 'done – analysing…' : 'stopped';
+    if (finished) setTimeout(function () { analyse(run); stepState.textContent = 'done'; }, 1500);   // wait for the stop to be recorded
+  }
+  function setButtons() { document.getElementById('fwd').disabled = document.getElementById('back').disabled = !!stepRun; }
+  document.getElementById('fwd').onclick = function () { startStep(1); };
+  document.getElementById('back').onclick = function () { startStep(-1); };
+  document.getElementById('stop').onclick = function () { stopStep(false); };
+  window.addEventListener('beforeunload', function () { if (stepRun) twist(0); });
+
+  // ── analysis of one step: swings of y while the wanted speed is held ─────
+  function analyse(run) {
+    var seg = data.filter(function (d) { return d.t >= run.t0 && d.t <= run.t0 + run.dur + 1.2; });
+    frozen = {t0: run.t0 - 1, t1: run.t0 + run.dur + 1.5};
+    ['left', 'right'].forEach(function (side) {
+      // only the part where the wanted speed is at its final value (after the driver's ramp)
+      var hold = seg.filter(function (d) { var w = d[side].cmd; return Math.abs(w) > 0.01 && Math.abs(Math.abs(w) - maxAbs(seg, side)) < 1e-3; });
+      var row = {n: steps.length + 1, t: run.t0, side: side,
+                 kp: run.gains ? run.gains[side].vel_gain : NaN, ki: run.gains ? run.gains[side].vel_integrator_gain : NaN,
+                 imax: Math.max.apply(null, seg.map(function (d) { return Math.abs(d[side].iq); }).concat([0]))};
+      if (hold.length < 10) { row.verdict = 'none'; row.note = 'too short'; steps.push(row); return; }
+      var sgn = hold[0][side].cmd > 0 ? 1 : -1, y = hold.map(function (d) { return sgn * d[side].vel; }), t = hold.map(function (d) { return d.t; });
+      var ys = y.map(function (v, i) { var a = y[Math.max(0, i - 1)], b = y[Math.min(y.length - 1, i + 1)]; return (a + v + b) / 3; });  // light smoothing
+      var mean = ys.reduce(function (a, b) { return a + b; }, 0) / ys.length;
+      var tail = ys.slice(Math.floor(ys.length / 2)); var steady = tail.reduce(function (a, b) { return a + b; }, 0) / tail.length;
+      // peaks and troughs around the mean; a swing must exceed a small dead band to count
+      var band = 0.02, ext = [];
+      for (var i = 1; i < ys.length - 1; i++) {
+        if (ys[i] > ys[i - 1] && ys[i] >= ys[i + 1] && ys[i] - mean > band) ext.push({i: i, kind: 'max', v: ys[i]});
+        if (ys[i] < ys[i - 1] && ys[i] <= ys[i + 1] && mean - ys[i] > band) ext.push({i: i, kind: 'min', v: ys[i]});
+      }
+      var clean = [];   // keep alternating max/min, the larger one of each run
+      ext.forEach(function (e) {
+        var last = clean[clean.length - 1];
+        if (last && last.kind === e.kind) { if ((e.kind === 'max') ? e.v > last.v : e.v < last.v) clean[clean.length - 1] = e; }
+        else clean.push(e);
+      });
+      var maxima = clean.filter(function (e) { return e.kind === 'max'; });
+      row.swings = maxima.length; row.steady = steady; row.wanted = Math.abs(hold[0][side].cmd);
+      if (maxima.length >= 2) {
+        row.period = (t[maxima[maxima.length - 1].i] - t[maxima[0].i]) / (maxima.length - 1);
+        var amp = function (k) { var e = clean.indexOf(maxima[k]), nb = clean[e + 1] || clean[e - 1]; return nb ? Math.abs(maxima[k].v - nb.v) : NaN; };
+        row.decay = amp(maxima.length - 1) / amp(0);
+        row.verdict = !isFinite(row.decay) ? 'none' : row.decay < 0.7 ? 'damped' : row.decay <= 1.3 ? 'constant' : 'growing';
+      } else { row.verdict = 'damped'; row.note = 'no lasting swing'; }
+      steps.push(row);
+    });
+    renderTable();
+  }
+  function maxAbs(seg, side) { return Math.max.apply(null, seg.map(function (d) { return Math.abs(d[side].cmd); })); }
+  function f(v, n) { return isFinite(v) ? v.toFixed(n) : '–'; }
+  function renderTable() {
+    var tb = document.querySelector('#results tbody'); tb.innerHTML = '';
+    steps.slice().reverse().forEach(function (r) {
+      var verdictText = {damped: 'dies out → raise K<sub>p</sub>', constant: 'constant → K<sub>cr</sub>?', growing: 'growing → too far', none: r.note || '–'}[r.verdict];
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + r.n + '</td><td>' + new Date(r.t * 1000).toLocaleTimeString() + '</td><td>' + r.side + '</td><td>' + f(r.kp, 2) +
+        '</td><td>' + f(r.ki, 2) + '</td><td>' + (r.swings == null ? '–' : r.swings) + '</td><td>' + (isFinite(r.period) ? r.period.toFixed(2) + ' s' : '–') +
+        '</td><td>' + f(r.decay, 2) + '</td><td><span class="tag ' + r.verdict + '">' + verdictText + '</span></td><td' +
+        (r.imax >= 19 ? ' style="color:#ef5350" title="current at the limit: test not valid"' : '') + '>' + f(r.imax, 1) + ' A</td><td>' +
+        (isFinite(r.steady) ? r.steady.toFixed(2) + ' / ' + r.wanted.toFixed(2) : '–') + '</td>';
+      tb.appendChild(tr);
+    });
+  }
+  document.getElementById('clear').onclick = function () {
+    if (confirm('Delete the recorded data and the results table?')) { data = []; steps = []; frozen = null; renderTable(); }
+  };
+
+  // ── plots ─────────────────────────────────────────────────────────────────
+  function lowerBound(t) { var lo = 0, hi = data.length; while (lo < hi) { var m = (lo + hi) >> 1; if (data[m].t < t) lo = m + 1; else hi = m; } return lo; }
+  function draw(side) {
+    var c = document.getElementById('plot-' + side), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    var g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    var M = {l: 44, r: 44, t: 20, b: 18}, pw = w - M.l - M.r, ph = h - M.t - M.b;
+    var useFrozen = document.getElementById('freeze').checked && frozen;
+    var t1 = useFrozen ? frozen.t1 : (data.length ? data[data.length - 1].t : 0);
+    var win = useFrozen ? frozen.t1 - frozen.t0 : parseFloat(document.getElementById('win').value), t0 = t1 - win;
+    var pts = data.slice(Math.max(0, lowerBound(t0) - 1), lowerBound(t1) + 1);
+    var vMax = 0.2, iMax = 2;
+    pts.forEach(function (d) { var a = d[side]; vMax = Math.max(vMax, Math.abs(a.cmd), Math.abs(a.vel)); iMax = Math.max(iMax, Math.abs(a.iq)); });
+    vMax = Math.ceil(vMax * 1.1 * 10) / 10; iMax = Math.ceil(iMax * 1.1);
+    var X = function (t) { return M.l + (t - t0) / win * pw; }, Yv = function (v) { return M.t + ph / 2 - v / vMax * ph / 2; },
+        Yi = function (v) { return M.t + ph / 2 - v / iMax * ph / 2; };
+    g.strokeStyle = '#333'; g.fillStyle = '#999'; g.font = '11px sans-serif'; g.lineWidth = 1;
+    for (var k = -2; k <= 2; k++) {
+      var y = M.t + ph / 2 - k * ph / 4; g.beginPath(); g.moveTo(M.l, y); g.lineTo(M.l + pw, y); g.stroke();
+      g.textAlign = 'right'; g.fillText((vMax * k / 2).toFixed(2), M.l - 4, y + 4);
+      g.textAlign = 'left'; g.fillText((iMax * k / 2).toFixed(0) + 'A', M.l + pw + 4, y + 4);
+    }
+    var step = win <= 6 ? 1 : win <= 12 ? 2 : 5; g.textAlign = 'center';
+    for (var t = Math.ceil(t0 / step) * step; t <= t1; t += step) { var x = X(t); g.beginPath(); g.moveTo(x, M.t); g.lineTo(x, M.t + ph); g.stroke(); g.fillText(new Date(t * 1000).toLocaleTimeString(), x, h - 4); }
+    g.fillStyle = '#ddd'; g.font = '600 12px sans-serif'; g.textAlign = 'left'; g.fillText(side.toUpperCase() + ' track' + (useFrozen ? '  (last step)' : ''), M.l, 13);
+    if (gains) { g.fillStyle = '#999'; g.textAlign = 'right'; g.font = '11px sans-serif';
+      g.fillText('Kp ' + gains[side].vel_gain + '  Ki ' + gains[side].vel_integrator_gain, M.l + pw, 13); }
+    g.save(); g.beginPath(); g.rect(M.l, M.t, pw, ph); g.clip();
+    function line(key, Y, color, wdt) { g.strokeStyle = color; g.lineWidth = wdt; g.beginPath();
+      pts.forEach(function (d, i) { var x = X(d.t), y = Y(d[side][key]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); }
+    line('iq', Yi, '#ef5350', 1.2); line('cmd', Yv, '#90caf9', 2.2); line('vel', Yv, '#ffffff', 1.6);
+    g.restore();
+  }
+  (function loop() { draw('left'); draw('right'); requestAnimationFrame(loop); })();
+
+  // ── save ──────────────────────────────────────────────────────────────────
+  function download(name, text) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/csv'})); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  document.getElementById('save').onclick = function () {
+    if (!data.length) { alert('Nothing recorded yet.'); return; }
+    var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    download('tuning_data_' + stamp + '.csv', ['time_s,left_speed_wanted,left_speed_actual,left_current_wanted_A,left_current_A,' +
+      'right_speed_wanted,right_speed_actual,right_current_wanted_A,right_current_A,left_vel_gain,left_integrator_gain,right_vel_gain,right_integrator_gain']
+      .concat(data.map(function (d) { var L = d.left, R = d.right, G = d.gains || {left: {}, right: {}};
+        return [d.t, L.cmd, L.vel, L.iq_set, L.iq, R.cmd, R.vel, R.iq_set, R.iq, G.left.vel_gain, G.left.vel_integrator_gain,
+                G.right.vel_gain, G.right.vel_integrator_gain].join(','); })).join('\n'));
+    if (steps.length) setTimeout(function () { download('tuning_steps_' + stamp + '.csv',
+      ['step,time_s,side,kp,ki,swings,period_s,decay_ratio,verdict,max_current_A,steady_speed,wanted_speed']
+      .concat(steps.map(function (r) { return [r.n, r.t, r.side, r.kp, r.ki, r.swings, r.period, r.decay, r.verdict, r.imax, r.steady, r.wanted].join(','); })).join('\n')); }, 300);
+  };
+})();
+</script>
+</body>
+</html>
