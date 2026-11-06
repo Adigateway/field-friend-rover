@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vineyard Simulator</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --text: #1f2421; --muted: #6b716d; --line: #dcdcd6;
+    --ground: #ece9df; --alley: #d6d0bb; --grid: #e3dfd2; --trunk: #6b4a2b; --post: #7d7f86; --anchor: #b0452a;
+    --leaf: rgba(70, 140, 60, 0.35); --obstacle: #d43c3c; --robot: #1f6feb; --odom: #8a5cd1;
+    --gps: #e08a00; --scan: #e5484d; --path: rgba(31, 111, 235, 0.45); --ok: #2f8f46; --bad: #d43c3c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151816; --panel: #1d211f; --text: #e6e8e4; --muted: #9aa19c; --line: #2f3531;
+      --ground: #1a1d1b; --alley: #3a4a36; --grid: #232724; --trunk: #b8895a; --post: #a3a6ad; --anchor: #ff7a59;
+      --leaf: rgba(110, 190, 95, 0.30); --obstacle: #ff5f5f; --robot: #58a6ff; --odom: #b694ff;
+      --gps: #ffb340; --scan: #ff6b70; --path: rgba(88, 166, 255, 0.45); --ok: #4cc26a; --bad: #ff5f5f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+               font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; height: 100%; }
+  #map { flex: 1; position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; background: var(--ground); }
+  #side { width: 300px; padding: 14px 16px; background: var(--panel); border-left: 1px solid var(--line);
+          overflow-y: auto; }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+       margin: 16px 0 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 2px 0; } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--gps); }
+  button { font: inherit; padding: 5px 10px; margin: 2px 4px 2px 0; border-radius: 6px;
+           border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+  button.on { background: var(--robot); border-color: var(--robot); color: #fff; }
+  button.danger.on { background: var(--bad); border-color: var(--bad); }
+  label { display: block; margin: 3px 0; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .help { color: var(--muted); font-size: 12px; }
+  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  #conn { position: absolute; left: 10px; top: 10px; padding: 3px 8px; border-radius: 6px;
+          background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+  @media (max-width: 720px) {
+    #app { flex-direction: column; } #map { height: 60vh; flex: none; }
+    #side { width: 100%; border-left: none; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map"><canvas id="c"></canvas><div id="conn">connecting…</div></div>
+  <div id="side">
+    <h1>Vineyard simulator</h1>
+    <div class="sub" id="vname">–</div>
+
+    <h2>Rover</h2>
+    <table>
+      <tr><td>Sim time</td><td id="t">–</td></tr>
+      <tr><td>Speed / turn</td><td id="vw">–</td></tr>
+      <tr><td>Command from</td><td id="src">–</td></tr>
+      <tr><td>Distance driven</td><td id="dist">–</td></tr>
+      <tr><td>Collisions</td><td id="coll">–</td></tr>
+      <tr><td>Under canopy</td><td id="canopy">–</td></tr>
+    </table>
+
+    <h2>Sensors</h2>
+    <table>
+      <tr><td>GPS quality</td><td id="gq">–</td></tr>
+      <tr><td>GPS error (true)</td><td id="ge">–</td></tr>
+      <tr><td>Odometry drift (true)</td><td id="oe">–</td></tr>
+    </table>
+    <div style="margin-top:6px">
+      GPS: <button id="gps-rtk">RTK</button><button id="gps-single">Plain GPS</button>
+    </div>
+
+    <h2>Controls</h2>
+    <button id="estop" class="danger">E-stop</button>
+    <button id="reset">Reset rover</button>
+    <button id="follow">Follow rover</button>
+    <button id="fit">Fit view</button>
+    <label>Keyboard speed <input id="kspeed" type="range" min="0.1" max="1" step="0.05" value="0.7"> <span id="kspeedv"></span></label>
+
+    <h2>Show</h2>
+    <label><input type="checkbox" id="s-scan" checked><span class="sw" style="background:var(--scan)"></span>LiDAR scan</label>
+    <label><input type="checkbox" id="s-gps" checked><span class="sw" style="background:var(--gps)"></span>GPS fixes</label>
+    <label><input type="checkbox" id="s-odom" checked><span class="sw" style="background:var(--odom)"></span>Odometry estimate</label>
+    <label><input type="checkbox" id="s-path" checked><span class="sw" style="background:var(--path)"></span>True path</label>
+    <label><input type="checkbox" id="s-leaf" checked><span class="sw" style="background:var(--leaf)"></span>Leaves</label>
+
+    <h2>Help</h2>
+    <div class="help">
+      <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive ·
+      <kbd>Space</kbd> e-stop<br>
+      Click: drop an obstacle · Shift+click: remove one<br>
+      Drag: pan · Scroll: zoom<br>
+      Brown dots are vines, grey are posts, small red ones beyond the row ends are guy-wire anchors.
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+  var world = null, state = null, worldVersion = -1;
+  var view = {cx: 0, cy: 0, scale: 20};     // world centre, pixels per metre
+  var follow = false;
+  var path = [], gpsPts = [], odomPath = [];
+  var css = getComputedStyle(document.documentElement);
+  function col(name) { return css.getPropertyValue(name).trim(); }
+  var C = {};
+  function readColors() {
+    css = getComputedStyle(document.documentElement);
+    ['--ground', '--alley', '--grid', '--trunk', '--post', '--anchor', '--leaf', '--obstacle', '--robot', '--odom',
+     '--gps', '--scan', '--path', '--text', '--muted', '--ok'].forEach(function (n) { C[n.slice(2)] = col(n); });
+  }
+  readColors();
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+
+  function post(url, body) {
+    return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                       body: JSON.stringify(body || {})}).catch(function () {});
+  }
+
+  // ── geometry ────────────────────────────────────────────────────────────────
+  function resize() {
+    var r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * d); canvas.height = Math.round(r.height * d);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  function W() { return canvas.getBoundingClientRect().width; }
+  function H() { return canvas.getBoundingClientRect().height; }
+  function sx(x) { return W() / 2 + (x - view.cx) * view.scale; }
+  function sy(y) { return H() / 2 - (y - view.cy) * view.scale; }
+  function wx(px) { return view.cx + (px - W() / 2) / view.scale; }
+  function wy(py) { return view.cy - (py - H() / 2) / view.scale; }
+
+  function fit() {
+    if (!world) return;
+    var xs = [], ys = [];
+    world.rows.forEach(function (r) { xs.push(r[0], r[2]); ys.push(r[1], r[3]); });
+    if (state) { xs.push(state.truth.x); ys.push(state.truth.y); }
+    var x0 = Math.min.apply(null, xs) - 5, x1 = Math.max.apply(null, xs) + 5;
+    var y0 = Math.min.apply(null, ys) - 5, y1 = Math.max.apply(null, ys) + 5;
+    view.cx = (x0 + x1) / 2; view.cy = (y0 + y1) / 2;
+    view.scale = Math.min(W() / (x1 - x0), H() / (y1 - y0));
+  }
+
+  // ── data ────────────────────────────────────────────────────────────────────
+  function loadWorld() {
+    return fetch('/world').then(function (r) { return r.json(); }).then(function (w) {
+      var first = !world;
+      world = w; worldVersion = w.version;
+      document.getElementById('vname').textContent =
+        '"' + w.name + '" · ' + w.rows.length + ' rows · ' + w.origin.lat.toFixed(5) + ', ' + w.origin.lon.toFixed(5);
+      if (first) fit();
+    });
+  }
+  var conn = document.getElementById('conn');
+  function poll() {
+    fetch('/state').then(function (r) { return r.json(); }).then(function (s) {
+      conn.textContent = 'connected'; conn.style.display = 'none';
+      if (state && s.t < state.t) { path = []; gpsPts = []; odomPath = []; }   // reset
+      state = s;
+      if (s.world_version !== worldVersion) loadWorld();
+      var last = path[path.length - 1];
+      if (!last || Math.hypot(last[0] - s.truth.x, last[1] - s.truth.y) > 0.05) {
+        path.push([s.truth.x, s.truth.y]); odomPath.push([s.odom.x, s.odom.y]);
+        if (path.length > 5000) { path.shift(); odomPath.shift(); }
+      }
+      if (s.gps && s.gps.fix && (!gpsPts.length || gpsPts[gpsPts.length - 1][2] !== s.gps.t)) {
+        gpsPts.push([s.gps.x, s.gps.y, s.gps.t, s.gps.quality]);
+        if (gpsPts.length > 400) gpsPts.shift();
+      }
+      updatePanel();
+    }).catch(function () { conn.style.display = 'block'; conn.textContent = 'simulator not reachable – retrying…'; })
+      .then(function () { setTimeout(poll, 100); });
+  }
+
+  // ── panel ───────────────────────────────────────────────────────────────────
+  function set(id, html, cls) { var e = document.getElementById(id); e.innerHTML = html; e.className = cls || ''; }
+  var QNAME = {rtk_fixed: 'RTK fixed', rtk_float: 'RTK float', single: 'single (no RTK)', none: 'no fix'};
+  function updatePanel() {
+    var s = state;
+    set('t', s.t.toFixed(1) + ' s');
+    set('vw', s.truth.v.toFixed(2) + ' m/s · ' + s.truth.w.toFixed(2) + ' rad/s');
+    set('src', s.estop ? 'E-STOP' : (s.cmd_active ? s.cmd_source : 'idle'), s.estop ? 'bad' : '');
+    set('dist', s.distance.toFixed(1) + ' m');
+    var lc = s.last_collision;
+    set('coll', s.collisions + (lc ? ' (last: ' + lc.kind + ' at ' + lc.t + ' s)' : ''),
+        s.blocked ? 'bad' : (s.collisions ? 'warn' : 'ok'));
+    set('canopy', s.canopy ? 'yes' : 'no');
+    var q = s.gps ? s.gps.quality : 'none';
+    set('gq', QNAME[q] || q, q === 'rtk_fixed' ? 'ok' : (q === 'none' ? 'bad' : 'warn'));
+    set('ge', s.gps && s.gps.fix ? (s.gps.error * 100).toFixed(0) + ' cm' : '–');
+    set('oe', (s.odom.error * 100).toFixed(0) + ' cm');
+    document.getElementById('estop').classList.toggle('on', s.estop);
+    document.getElementById('gps-rtk').classList.toggle('on', s.gps_mode === 'rtk');
+    document.getElementById('gps-single').classList.toggle('on', s.gps_mode === 'single');
+  }
+
+  // ── drawing ─────────────────────────────────────────────────────────────────
+  function show(id) { return document.getElementById(id).checked; }
+  function circle(x, y, r, fill, minPx) {
+    ctx.beginPath(); ctx.arc(sx(x), sy(y), Math.max(r * view.scale, minPx || 1.2), 0, 2 * Math.PI);
+    ctx.fillStyle = fill; ctx.fill();
+  }
+  function line(pts, stroke, width, dash) {
+    if (pts.length < 2) return;
+    ctx.beginPath(); ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+    ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+  }
+  function robot(x, y, yaw, L, Wd, stroke, fill) {
+    ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(-yaw);
+    var l = L * view.scale, w = Wd * view.scale;
+    ctx.beginPath(); ctx.rect(-l / 2, -w / 2, l, w);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(l / 2, 0); ctx.lineTo(l / 2 - Math.min(l, w) * 0.5, -w * 0.3);
+    ctx.lineTo(l / 2 - Math.min(l, w) * 0.5, w * 0.3); ctx.closePath();
+    ctx.fillStyle = stroke; ctx.fill();
+    ctx.restore();
+  }
+
+  function draw() {
+    requestAnimationFrame(draw);
+    if (follow && state) { view.cx = state.truth.x; view.cy = state.truth.y; }
+    ctx.fillStyle = C.ground; ctx.fillRect(0, 0, W(), H());
+    if (!world) return;
+
+    // 1 m grid when zoomed in
+    if (view.scale > 12) {
+      ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath();
+      for (var gx = Math.floor(wx(0)); gx <= wx(W()); gx++) { ctx.moveTo(sx(gx), 0); ctx.lineTo(sx(gx), H()); }
+      for (var gy = Math.floor(wy(H())); gy <= wy(0); gy++) { ctx.moveTo(0, sy(gy)); ctx.lineTo(W(), sy(gy)); }
+      ctx.stroke();
+    }
+    // row lines + labels
+    world.rows.forEach(function (r, i) {
+      line([[r[0], r[1]], [r[2], r[3]]], C.alley, Math.max(3, 0.7 * view.scale));
+      ctx.fillStyle = C.muted; ctx.font = '11px sans-serif';
+      ctx.fillText('A' + (i + 1), sx(r[0]) + 4, sy(r[1]) - 4); ctx.fillText('B' + (i + 1), sx(r[2]) + 4, sy(r[3]) - 4);
+    });
+    var x0 = wx(0) - 1, x1 = wx(W()) + 1, y0 = wy(H()) - 1, y1 = wy(0) + 1, leaves = show('s-leaf');
+    world.objects.forEach(function (o) {
+      if (o[0] < x0 || o[0] > x1 || o[1] < y0 || o[1] > y1) return;
+      if (o[3] === 'leaf') { if (leaves) circle(o[0], o[1], o[2], C.leaf); return; }
+      circle(o[0], o[1], o[2], C[o[3]] || C.text, o[3] === 'obstacle' ? 3 : 2.2);
+      if (o[3] === 'obstacle') {
+        ctx.beginPath(); ctx.arc(sx(o[0]), sy(o[1]), o[2] * view.scale, 0, 2 * Math.PI);
+        ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.stroke();
+      }
+    });
+    if (!state) return;
+    if (show('s-path')) line(path, C.path, 2);
+    if (show('s-odom')) line(odomPath, C.odom, 1.5, [5, 4]);
+    if (show('s-gps')) gpsPts.forEach(function (g) { circle(g[0], g[1], 0.04, g[3] === 'rtk_fixed' ? C.ok : C.gps); });
+    if (show('s-scan') && state.scan) {
+      var sc = state.scan, px = sc.pose[0] + sc.mount_x * Math.cos(sc.pose[2]),
+          py = sc.pose[1] + sc.mount_x * Math.sin(sc.pose[2]);
+      ctx.fillStyle = C.scan;
+      sc.ranges.forEach(function (d, i) {
+        if (d === null) return;
+        var a = sc.pose[2] + sc.angle_min + i * sc.increment;
+        ctx.fillRect(sx(px + d * Math.cos(a)) - 1.5, sy(py + d * Math.sin(a)) - 1.5, 3, 3);
+      });
+    }
+    var fp = state.footprint;
+    if (show('s-odom')) robot(state.odom.x, state.odom.y, state.odom.yaw, fp[0], fp[1], C.odom, null);
+    robot(state.truth.x, state.truth.y, state.truth.yaw, fp[0], fp[1],
+          state.blocked ? C.obstacle : C.robot, state.blocked ? 'rgba(212,60,60,0.25)' : 'rgba(31,111,235,0.18)');
+    // scale bar
+    var m = view.scale > 40 ? 1 : view.scale > 8 ? 5 : 10;
+    ctx.fillStyle = C.text; ctx.fillRect(12, H() - 18, m * view.scale, 3);
+    ctx.font = '11px sans-serif'; ctx.fillText(m + ' m', 12, H() - 24);
+  }
+
+  // ── mouse: pan, zoom, obstacles ─────────────────────────────────────────────
+  var drag = null;
+  canvas.addEventListener('mousedown', function (e) { drag = {x: e.clientX, y: e.clientY, moved: false}; });
+  window.addEventListener('mousemove', function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.moved) { setFollow(false); view.cx -= dx / view.scale; view.cy += dy / view.scale; drag.x = e.clientX; drag.y = e.clientY; }
+  });
+  window.addEventListener('mouseup', function (e) {
+    if (drag && !drag.moved && e.target === canvas) {
+      var r = canvas.getBoundingClientRect(), x = wx(e.clientX - r.left), y = wy(e.clientY - r.top);
+      post(e.shiftKey ? '/obstacle/remove' : '/obstacle', {x: x, y: y, r: 0.25}).then(loadWorld);
+    }
+    drag = null;
+  });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    var bx = wx(px), by = wy(py);
+    view.scale = Math.max(2, Math.min(400, view.scale * Math.exp(-e.deltaY * 0.0015)));
+    if (!follow) { view.cx += bx - wx(px); view.cy += by - wy(py); }
+  }, {passive: false});
+
+  // ── keyboard driving ────────────────────────────────────────────────────────
+  var keys = {}, MAP = {ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r'};
+  window.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
+    if (e.code === 'Space') { e.preventDefault(); post('/estop', {on: !(state && state.estop)}); return; }
+    if (MAP[e.code]) { e.preventDefault(); keys[MAP[e.code]] = true; }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (MAP[e.code]) { delete keys[MAP[e.code]]; if (!Object.keys(keys).length) post('/cmd', {v: 0, w: 0}); }
+  });
+  window.addEventListener('blur', function () { keys = {}; });
+  var kspeed = document.getElementById('kspeed');
+  function showK() { document.getElementById('kspeedv').textContent = Math.round(kspeed.value * 100) + '%'; }
+  kspeed.oninput = showK; showK();
+  setInterval(function () {
+    if (!Object.keys(keys).length) return;
+    var k = +kspeed.value, v = ((keys.f ? 1 : 0) - (keys.b ? 1 : 0)) * 0.41 * k,
+        w = ((keys.l ? 1 : 0) - (keys.r ? 1 : 0)) * 1.08 * k;
+    post('/cmd', {v: v, w: w});
+  }, 100);
+
+  // ── buttons ─────────────────────────────────────────────────────────────────
+  function setFollow(on) {
+    if (on && !follow) view.scale = Math.max(view.scale, 45);
+    follow = on; document.getElementById('follow').classList.toggle('on', on); }
+  document.getElementById('follow').onclick = function () { setFollow(!follow); };
+  document.getElementById('fit').onclick = function () { setFollow(false); fit(); };
+  document.getElementById('estop').onclick = function () { post('/estop', {on: !(state && state.estop)}); };
+  document.getElementById('reset').onclick = function () { post('/reset'); };
+  document.getElementById('gps-rtk').onclick = function () { post('/gps', {mode: 'rtk'}); };
+  document.getElementById('gps-single').onclick = function () { post('/gps', {mode: 'single'}); };
+
+  resize(); loadWorld(); poll(); draw();
+})();
+</script>
+</body>
+</html>

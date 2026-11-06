@@ -33,6 +33,7 @@ aditya_ws/
     robot_brain_bridge/     reads the Robot Brain (ESP32), publishes /emergency_stop
     gps_reader/             Septentrio GPS → /fix
     gps_waypoints/          waypoint_recorder and waypoint_follower (autonomous GPS driving)
+    vineyard_sim/           2D vineyard simulator (fake rover, GPS, odometry, LiDAR) + browser view
     camera_node/            USB camera → compressed image for the app
     wifi_monitor/           WiFi status for the app
     fieldfriend/launch/     fieldfriend.launch.py starts everything
