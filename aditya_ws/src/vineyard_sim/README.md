@@ -127,7 +127,7 @@ These live in `vineyard_nav` (see its README).
 
 1. ~~Simulator~~ (this package)
 2. ~~Row map and route generator~~: vineyard file → alley-by-alley route
-3. Row following from the LiDAR (stay centred between the vine lines)
+3. ~~Row following from the LiDAR~~ (stay centred between the vine lines)
 4. Obstacle stop in the row
 5. Headland turn with A* around obstacles
 6. Mission manager that switches between the modes until every alley is done

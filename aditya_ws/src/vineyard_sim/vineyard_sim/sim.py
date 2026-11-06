@@ -165,7 +165,7 @@ class Simulation:
         scan = None
         if self.last_scan:
             sx, sy, syaw = self.last_scan['pose']
-            scan = {'pose': [r(sx), r(sy), r(syaw, 4)], 'mount_x': self.lidar.mount_x,
+            scan = {'t': r(self.last_scan['t'], 2), 'pose': [r(sx), r(sy), r(syaw, 4)], 'mount_x': self.lidar.mount_x,
                     'angle_min': self.lidar.angle_min, 'increment': self.lidar.increment,
                     'ranges': [None if math.isinf(d) else r(d) for d in self.last_scan['ranges']]}
         gps = dict(self.last_gps) if self.last_gps else None

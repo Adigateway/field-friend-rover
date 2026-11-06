@@ -6,9 +6,9 @@ Autonomous driving through the whole vineyard. It's built step by step against t
 | Step | What | Status |
 |---|---|---|
 | 1 | Simulator | done (`vineyard_sim`) |
-| 2 | **Row map + route**: record the rows, plan the alley-by-alley route | **done** |
-| 3 | Row following from the LiDAR | next |
-| 4 | Obstacle stop in the row | |
+| 2 | Row map + route: record the rows, plan the alley-by-alley route | done |
+| 3 | **Row following from the LiDAR** | **done** |
+| 4 | Obstacle stop in the row | next |
 | 5 | Headland turn with A* around obstacles | |
 | 6 | Mission manager (switches modes until every alley is done) | |
 
@@ -78,6 +78,79 @@ cd aditya_ws/src/vineyard_nav && python3 -m vineyard_nav.plan_route --from-sim -
 route on the map: green for alleys with their order numbers, orange dashed for turns. Try
 other vineyards with e.g. `--rows 12 --heading 30` on the simulator.
 
+## Step 3: row following
+
+Inside an alley the rover steers by the vines, not the GPS: under the canopy RTK drops to
+"float" and can be tens of centimetres off, which is a lot in a 2.2 m alley.
+
+**1. Find the two rows (`row_detect.py`).** In the rover's frame (x forward, y left) the
+two rows are two parallel lines, `y = m·x + c_left` and `y = m·x + c_right`.
+
+- The shared slope `m` is the heading error, and the middle line is the alley centre.
+- Each scan point is given to the nearer of last scan's lines. Points far from both (deep
+  leaves, obstacles, the next alley's rows) are ignored.
+- Both lines are then fitted at once by least squares with one shared slope, and this
+  repeats 3 times.
+- With only one row visible (missing vines), the other is assumed `alley_width` away.
+- On the very first scan it searches headings of ±30° and the full alley width for the
+  best-supported pair of lines, so a crooked start works.
+
+**2. Remember the last 2 s of points (`row_follow.py`).** The points are moved along with
+the odometry. In a sparse row a single scan may only catch a handful of trunks, and this
+keeps every trunk seen counting while it's nearby.
+
+**3. Steer with pure pursuit.** Aim at the point on the centre line 1.5 m ahead (`lookahead`)
+and drive the arc through it.
+
+- It slows down when well off-centre, and slows to 60% with only one row seen.
+- It stops at the **row end** (no row points ahead of the rover any more), or when it has
+  seen no rows for 1.5 s (**lost**).
+
+### Results in the simulator (`evaluate.py`)
+
+10 alleys of 40 m each per scenario, random row direction, 0.3 m/s. "Max" is the largest
+distance from the true alley centre, measured by the simulator.
+
+| Scenario | Reached the end, no contact | Max | RMS |
+|---|---|---|---|
+| Normal vineyard, straight start | 10/10 | 4.6 cm | 1.4 cm |
+| Start 40 cm off-centre, 12° crooked, 25 leaves/m | 10/10 | 11.7 cm | 1.6 cm |
+| Start 50 cm off-centre, −20°, 30% vines missing | 10/10 | 14.0 cm | 1.9 cm |
+| 50% vines missing, no leaves | 10/10 | 2.6 cm | 0.6 cm |
+
+The max errors with crooked starts come from the first metres while it straightens out.
+
+```bash
+cd aditya_ws/src/vineyard_nav
+PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.evaluate --runs 10 --offset 0.4 --angle 12 --missing 0.3
+```
+
+### Watch it live (laptop)
+
+```bash
+cd aditya_ws/src/vineyard_sim && python3 -m vineyard_sim.standalone     # terminal 1
+cd aditya_ws/src/vineyard_nav && python3 -m vineyard_nav.follow_row     # terminal 2
+```
+
+The viewer shows the fitted row lines (green), the alley centre (dashed) and the pursuit
+point (orange, labelled with the state). Drive the rover crooked with the arrow keys before
+starting to see it recover.
+
+### On the rover / with ROS
+
+```bash
+ros2 run vineyard_nav row_follower --ros-args -p laser_x:=0.3
+ros2 service call /row_follower/start std_srvs/srv/Trigger
+```
+
+- It listens to `/scan`, `/odom` and `/emergency_stop`, publishes `/cmd_vel` while running,
+  and reports `/row_follower/status` (JSON).
+- `laser_x` is how far ahead of the rover centre the LiDAR is mounted. It assumes the LiDAR's
+  0° points forward; if the real mount is rotated, that needs adding.
+
+Still missing: it doesn't stop for obstacles yet (step 4). It ignores anything in the middle
+of the alley, so it will drive straight into a bucket or a person there.
+
 ## Files
 
 ```
@@ -87,7 +160,12 @@ vineyard_nav/
   route.py         the route planner (plain Python, no ROS)
   plan_route.py    command line: print / save / show a route
   row_recorder.py  ROS node: record row ends with the GPS
-test/test_route.py
+  row_detect.py    LiDAR scan -> the two row lines (offset, heading)
+  row_follow.py    pure pursuit along the alley centre, row end / lost detection
+  row_follower_node.py  ROS node for row following
+  follow_row.py    watch the follower drive the simulator (laptop)
+  evaluate.py      score the follower in the simulator, faster than real time
+test/test_route.py, test/test_row_follow.py
 ```
 
 ## Tests

@@ -6,7 +6,7 @@ Small HTTP server for the browser viewer (standard library only).
   GET  /state            rover, sensors, collisions (polled ~10 times a second)
   GET  /spec             the vineyard file (rows as GPS A/B points), e.g. for the route planner
   GET  /overlays         extra drawings from navigation code (re-fetched when overlay_version changes)
-  POST /cmd              {"v": m/s, "w": rad/s}   drive from the keyboard (same limits as /cmd_vel)
+  POST /cmd              {"v": m/s, "w": rad/s, "source": ".."}   drive (same limits as /cmd_vel)
   POST /obstacle         {"x": .., "y": .., "r": ..}   add an obstacle
   POST /obstacle/remove  {"x": .., "y": ..}             remove the nearest obstacle
   POST /estop            {"on": true|false}
@@ -100,7 +100,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             with lock:
                 if path == '/cmd':
-                    sim.set_cmd(float(body.get('v', 0)), float(body.get('w', 0)), 'keyboard')
+                    sim.set_cmd(float(body.get('v', 0)), float(body.get('w', 0)), str(body.get('source', 'keyboard')))
                 elif path == '/obstacle':
                     sim.world.add(float(body['x']), float(body['y']),
                                   float(body.get('r', 0.25)), 'obstacle')
