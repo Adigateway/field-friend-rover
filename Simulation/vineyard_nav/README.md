@@ -70,8 +70,8 @@ and saves the route with every point in both local metres and GPS lat/lon.
 ### Try it in the simulator (laptop, no ROS)
 
 ```bash
-cd aditya_ws/src/vineyard_sim && python3 -m vineyard_sim.standalone              # terminal 1
-cd aditya_ws/src/vineyard_nav && python3 -m vineyard_nav.plan_route --from-sim --show   # terminal 2
+cd Simulation/vineyard_sim && python3 -m vineyard_sim.standalone              # terminal 1
+cd Simulation/vineyard_nav && python3 -m vineyard_nav.plan_route --from-sim --show   # terminal 2
 ```
 
 `--from-sim` takes the vineyard and the rover position from the simulator. `--show` draws the
@@ -121,15 +121,15 @@ distance from the true alley centre, measured by the simulator.
 The max errors with crooked starts come from the first metres while it straightens out.
 
 ```bash
-cd aditya_ws/src/vineyard_nav
+cd Simulation/vineyard_nav
 PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.evaluate --runs 10 --offset 0.4 --angle 12 --missing 0.3
 ```
 
 ### Watch it live (laptop)
 
 ```bash
-cd aditya_ws/src/vineyard_sim && python3 -m vineyard_sim.standalone     # terminal 1
-cd aditya_ws/src/vineyard_nav && python3 -m vineyard_nav.follow_row     # terminal 2
+cd Simulation/vineyard_sim && python3 -m vineyard_sim.standalone     # terminal 1
+cd Simulation/vineyard_nav && python3 -m vineyard_nav.follow_row     # terminal 2
 ```
 
 The viewer shows the fitted row lines (green), the alley centre (dashed) and the pursuit
@@ -171,5 +171,5 @@ test/test_route.py, test/test_row_follow.py
 ## Tests
 
 ```bash
-cd aditya_ws/src/vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m unittest discover test
+cd Simulation/vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m unittest discover test
 ```

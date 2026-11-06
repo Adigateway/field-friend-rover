@@ -1,4 +1,4 @@
-"""Plain-Python tests (no ROS needed):  cd aditya_ws/src/vineyard_nav && python3 -m unittest discover test"""
+"""Plain-Python tests (no ROS needed):  cd Simulation/vineyard_nav && python3 -m unittest discover test"""
 import math
 import random
 import unittest

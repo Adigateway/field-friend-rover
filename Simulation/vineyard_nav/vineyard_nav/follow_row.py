@@ -2,8 +2,8 @@
 """
 Watch the row follower drive the simulated rover, live in the viewer (laptop, no ROS).
 
-  terminal 1:  cd aditya_ws/src/vineyard_sim && python3 -m vineyard_sim.standalone
-  terminal 2:  cd aditya_ws/src/vineyard_nav && python3 -m vineyard_nav.follow_row
+  terminal 1:  cd Simulation/vineyard_sim && python3 -m vineyard_sim.standalone
+  terminal 2:  cd Simulation/vineyard_nav && python3 -m vineyard_nav.follow_row
 
 Put the rover at the start of an alley (it starts at one), run this, and it drives to the row
 end and stops. Drop obstacles or drive it off-centre with the keyboard first to see it recover.

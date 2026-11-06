@@ -30,7 +30,7 @@ but they are what you want to see when judging navigation code.
 Plain Python 3, standard library only:
 
 ```bash
-cd aditya_ws/src/vineyard_sim
+cd Simulation/vineyard_sim
 python3 -m vineyard_sim.standalone
 ```
 
@@ -102,7 +102,7 @@ the vineyard file. `vineyard_nav.plan_route --show` uses both.
 ## Tests
 
 ```bash
-cd aditya_ws/src/vineyard_sim && python3 -m unittest discover test
+cd Simulation/vineyard_sim && python3 -m unittest discover test
 ```
 
 ## Files

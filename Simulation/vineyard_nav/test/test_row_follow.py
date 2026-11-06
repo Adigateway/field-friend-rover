@@ -1,4 +1,4 @@
-"""Row detection and following.  cd aditya_ws/src/vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m unittest discover test"""
+"""Row detection and following.  cd Simulation/vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m unittest discover test"""
 import math
 import random
 import unittest

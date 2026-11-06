@@ -3,7 +3,7 @@
 Score the row follower in the simulator, much faster than real time (laptop only: needs
 vineyard_sim next to this package).
 
-  cd aditya_ws/src/vineyard_nav
+  cd Simulation/vineyard_nav
   PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.evaluate
   PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.evaluate --runs 20 --offset 0.4 --angle 10 --lookahead 1.2
 

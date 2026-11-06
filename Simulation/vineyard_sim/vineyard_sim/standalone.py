@@ -2,7 +2,7 @@
 """
 Run the simulator without ROS (e.g. on a laptop), with the browser viewer.
 
-  python3 -m vineyard_sim.standalone                        (from aditya_ws/src/vineyard_sim)
+  python3 -m vineyard_sim.standalone                        (from Simulation/vineyard_sim)
   python3 -m vineyard_sim.standalone --rows 10 --length 60 --gps single
   python3 -m vineyard_sim.standalone --vineyard my_vineyard.json --speed 4
 
