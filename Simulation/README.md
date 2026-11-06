@@ -20,8 +20,8 @@ runs and is tested on a laptop without ROS.
 | 1 | Simulator | done |
 | 2 | Record the rows, plan the route through every alley | done |
 | 3 | Follow the alley using the LiDAR | done |
-| 4 | Stop for obstacles in the alley | in progress |
-| 5 | Turn at the row ends, with A* around obstacles | |
+| 4 | Stop for obstacles in the alley | done |
+| 5 | Turn at the row ends, with A* around obstacles | next |
 | 6 | Mission manager: run the whole route by itself | |
 
 ## Quick start (laptop)

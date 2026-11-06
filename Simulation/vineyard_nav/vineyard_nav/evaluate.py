@@ -28,7 +28,10 @@ def alley_frame(world, k):
     return (ax, ay), ((bx - ax) / length, (by - ay) / length), length
 
 
-def run_alley(sim, follower, alley=0, max_time=400.0, dt=0.02):
+def run_alley(sim, follower, alley=0, max_time=400.0, dt=0.02,
+              stop_states=('row_end', 'lost', 'stuck'), on_scan=None):
+    """Drive until the follower reaches one of stop_states. on_scan(sim, follower) is called
+    after every scan (e.g. to remove an obstacle after a while)."""
     (ax, ay), (ux, uy), length = alley_frame(sim.world, alley)
     lidar = sim.lidar
     last_scan_t = None
@@ -41,7 +44,9 @@ def run_alley(sim, follower, alley=0, max_time=400.0, dt=0.02):
             v, w = follower.step(pts, sim.t, (sim.odom.x, sim.odom.y, sim.odom.yaw))
             sim.set_cmd(v, w, 'row_follower')
             states[follower.state] = states.get(follower.state, 0) + 1
-            if follower.state in ('row_end', 'lost'):
+            if on_scan:
+                on_scan(sim, follower)
+            if follower.state in stop_states:
                 break
         s = (sim.x - ax) * ux + (sim.y - ay) * uy             # along the alley
         if 0.0 <= s <= length:

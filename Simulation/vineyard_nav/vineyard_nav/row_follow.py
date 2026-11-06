@@ -17,10 +17,15 @@ States (RowFollower.state):
   searching   no row seen for a moment: keep creeping along the last known line
   lost        no row for `lost_timeout` s (or none found within `acquire_timeout` s): stop
   row_end     both rows have ended: stop (the mission manager takes over from here)
+  blocked     something in the rover's path (step 4, obstacle.py): stopped, waiting for it to clear
+  stuck       blocked for longer than `give_up_after` s: stop for good (a person must help)
+
+Near an obstacle it slows down first (slow zone), then stops (stop zone).
 """
 import math
 from collections import deque
 
+from vineyard_nav.obstacle import ObstacleCheck
 from vineyard_nav.row_detect import RowDetector
 
 DEFAULTS = {
@@ -33,21 +38,26 @@ DEFAULTS = {
     'acquire_timeout': 5.0,  # s to find the rows at all when starting
     'stop_at_end': True,
     'memory': 2.0,           # s of scans to keep (needs the odometry pose); 0 = off
+    'give_up_after': 60.0,   # s blocked by an obstacle before giving up (state 'stuck')
 }
 
 
 class RowFollower:
-    def __init__(self, detector=None, **params):
+    def __init__(self, detector=None, obstacles=None, **params):
         unknown = set(params) - set(DEFAULTS)
         if unknown:
             raise TypeError(f'unknown row follower parameters: {sorted(unknown)}')
         self.p = dict(DEFAULTS)
         self.p.update(params)
         self.detector = detector or RowDetector()
+        self.obstacles = obstacles or ObstacleCheck()
         self.reset()
 
     def reset(self):
         self.detector.reset()
+        self.obstacles.reset()
+        self.t = 0.0
+        self.speed_factor = 1.0
         self.state = 'following'
         self.last_seen = None
         self.acquired = False       # rows seen at least once since reset
@@ -73,6 +83,10 @@ class RowFollower:
         """One scan (points in the rover frame, time in s, odometry pose (x, y, yaw) or None)
         -> (v, w) command."""
         p = self.p
+        self.t = t
+        if self.state == 'stuck':
+            return 0.0, 0.0
+        scan = points                               # this scan only, for the obstacle check
         if pose is not None and p['memory'] > 0:
             points = self._remember(points, t, pose)
         est = self.detector.update(points)
@@ -96,17 +110,32 @@ class RowFollower:
         else:
             self.state, v = 'one_side', p['speed'] * p['one_side_factor']
 
+        # obstacles in the rover's path (step 4)
+        self.speed_factor = self.obstacles.update(scan, t, est.m, est.centre)
+        if self.speed_factor == 0.0:
+            if self.obstacles.blocked_for(t) > p['give_up_after']:
+                self.state = 'stuck'
+            else:
+                self.state = 'blocked'
+            return 0.0, 0.0
+
         L = p['lookahead']
         yt = est.m * L + est.centre               # centre line at x = L
         self.target = (L, yt)
         curvature = 2.0 * yt / (L * L + yt * yt)
         # slow down when badly off line, so the correction does not overshoot into a row
         v *= max(0.4, math.cos(est.heading) - min(0.5, abs(est.offset)))
+        v *= self.speed_factor
         w = max(-p['max_w'], min(p['max_w'], v * curvature))
         return v, w
 
     def status(self):
-        d = {'state': self.state}
+        d = {'state': self.state, 'speed_factor': round(self.speed_factor, 2)}
         if self.estimate is not None:
             d.update(self.estimate.as_dict())
+        o = self.obstacles
+        if o.distance is not None:
+            d['obstacle_distance'] = round(o.distance, 2)
+        if o.blocked:
+            d['blocked_for'] = round(o.blocked_for(self.t), 1)
         return d

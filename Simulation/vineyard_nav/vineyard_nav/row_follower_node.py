@@ -7,13 +7,15 @@ LiDAR, until the rows end.
   ros2 service call /row_follower/start std_srvs/srv/Trigger
   ros2 service call /row_follower/stop  std_srvs/srv/Trigger
 
-It is idle until started, stops on its own at the row end or when it loses the rows, and
-pauses on /emergency_stop. Works the same against vineyard_sim's sim_node and the real rover.
+It is idle until started, slows down and waits in front of obstacles in the alley, stops on
+its own at the row end, when it loses the rows or after waiting `give_up_after` s at an
+obstacle, and pauses on /emergency_stop. Works the same against vineyard_sim's sim_node and the real rover.
 
   subscribes  /scan (sensor_msgs/LaserScan), /odom (nav_msgs/Odometry), /emergency_stop (std_msgs/Bool)
   publishes   /cmd_vel (geometry_msgs/Twist) while running
               /row_follower/status (std_msgs/String, JSON): state, offset, heading, rows seen ...
-  parameters  speed (0.3), lookahead (1.5), alley_width (2.2), max_w (0.6), autostart (false)
+  parameters  speed (0.3), lookahead (1.5), alley_width (2.2), max_w (0.6), autostart (false),
+              give_up_after (60 s), stop_distance (0.6 m), half_width (0.4 m)
 """
 import json
 import math
@@ -26,6 +28,7 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 
+from vineyard_nav.obstacle import ObstacleCheck
 from vineyard_nav.row_detect import RowDetector, scan_to_points
 from vineyard_nav.row_follow import RowFollower
 
@@ -40,8 +43,10 @@ class RowFollowerNode(Node):
         p = self.declare_parameter
         self.follower = RowFollower(
             RowDetector(alley_width=float(p('alley_width', 2.2).value)),
+            ObstacleCheck(stop_distance=float(p('stop_distance', 0.6).value),
+                          half_width=float(p('half_width', 0.4).value)),
             speed=float(p('speed', 0.3).value), lookahead=float(p('lookahead', 1.5).value),
-            max_w=float(p('max_w', 0.6).value))
+            max_w=float(p('max_w', 0.6).value), give_up_after=float(p('give_up_after', 60.0).value))
         self.laser_x = float(p('laser_x', 0.3).value)   # m, LiDAR ahead of the rover centre
         self.running = bool(p('autostart', False).value)
         self.estop = False
@@ -93,10 +98,13 @@ class RowFollowerNode(Node):
         cmd = Twist()
         cmd.linear.x, cmd.angular.z = v, w
         self.cmd_pub.publish(cmd)
-        if self.follower.state in ('row_end', 'lost'):
+        if self.follower.state in ('row_end', 'lost', 'stuck'):
             self.running = False
-            self.get_logger().info('Row end reached, stopped' if self.follower.state == 'row_end'
-                                   else 'Lost the rows, stopped')
+            self.get_logger().info({'row_end': 'Row end reached, stopped',
+                                    'lost': 'Lost the rows, stopped',
+                                    'stuck': 'Blocked by an obstacle too long, stopped'}[self.follower.state])
+        elif self.follower.state == 'blocked' and status.get('blocked_for', 0) == 0:
+            self.get_logger().warn(f'Obstacle {status.get("obstacle_distance", 0):.2f} m ahead, waiting')
 
 
 def main(args=None):

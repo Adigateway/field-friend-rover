@@ -6,9 +6,12 @@ Watch the row follower drive the simulated rover, live in the viewer (laptop, no
   terminal 2:  cd Simulation/vineyard_nav && python3 -m vineyard_nav.follow_row
 
 Put the rover at the start of an alley (it starts at one), run this, and it drives to the row
-end and stops. Drop obstacles or drive it off-centre with the keyboard first to see it recover.
+end and stops. Drive it off-centre with the keyboard first to see it recover. Click in the
+alley to drop an obstacle: it slows down, stops in front of it, and drives on 2 s after you
+remove it (Shift+click).
 The viewer shows what the follower "sees": the two fitted row lines (green), the alley
-centre (dashed) and the pursuit point it steers towards.
+centre (dashed), the pursuit point it steers towards, the stop zone (red) and the slow zone
+(orange dashed) of its path, and the points it takes for an obstacle (red).
 
 Ctrl+C stops the rover.
 """
@@ -47,7 +50,22 @@ def overlay(follower, pose):
         {'points': line(est.c_right), 'color': 'route', 'width': 3 if est.n_right else 1},
         {'points': line(est.centre), 'color': 'route', 'width': 1, 'dash': [4, 4]},
     ]
-    points = []
+    # the rover's path strip: stop zone (red) and slow zone (orange)
+    o = follower.obstacles.p
+    hw, front = o['half_width'], o['front']
+
+    def strip(x0, x1):
+        xs = [x0 + (x1 - x0) * i / 8 for i in range(9)]
+        lo = [world(x, min(est.m * x + est.centre, 0.0) - hw) for x in xs]
+        hi = [world(x, max(est.m * x + est.centre, 0.0) + hw) for x in reversed(xs)]
+        return lo + hi + lo[:1]
+    blocked = follower.state in ('blocked', 'stuck')
+    lines.append({'points': strip(front, front + o['stop_distance']), 'color': 'obstacle',
+                  'width': 3 if blocked else 1})
+    lines.append({'points': strip(front + o['stop_distance'], front + o['slow_distance']),
+                  'color': 'route2', 'width': 1, 'dash': [3, 3]})
+    points = [{'x': wx, 'y': wy, 'color': 'obstacle'}
+              for wx, wy in (world(x, y) for x, y in follower.obstacles.points)]
     if follower.target:
         tx, ty = world(*follower.target)
         lines.append({'points': [world(0.0, 0.0), [tx, ty]], 'color': 'route2', 'width': 1})
@@ -64,7 +82,7 @@ def main():
     args = ap.parse_args()
 
     follower = RowFollower(RowDetector(alley_width=args.width), speed=args.speed, lookahead=args.lookahead)
-    last_t, last_print = None, 0.0
+    last_t, last_print, last_state = None, 0.0, None
     print('Following the row. Ctrl+C to stop.')
     try:
         while True:
@@ -77,14 +95,18 @@ def main():
                 v, w = follower.step(pts, state['t'], (odom['x'], odom['y'], odom['yaw']))
                 http(args.sim + '/cmd', {'v': v, 'w': w, 'source': 'row_follower'})
                 http(args.sim + '/overlay/row_follower', overlay(follower, scan['pose']))
-                if time.monotonic() - last_print > 1.0 or follower.state in ('row_end', 'lost'):
+                changed = follower.state != last_state
+                last_state = follower.state
+                if time.monotonic() - last_print > 1.0 or changed:
                     last_print = time.monotonic()
                     st = follower.status()
                     print(f'{state["t"]:7.1f} s  {st["state"]:<9}  rows seen: {st.get("seen", "-"):<5} '
                           f'offset {st.get("offset", 0) * 100:+5.1f} cm  heading {st.get("heading_deg", 0):+5.1f}°  '
-                          f'v {v:.2f} m/s  w {w:+.2f} rad/s')
-                if follower.state in ('row_end', 'lost'):
-                    print('Row end reached.' if follower.state == 'row_end' else 'Lost the rows, stopped.')
+                          f'v {v:.2f} m/s  w {w:+.2f} rad/s'
+                          + (f'  obstacle {st["obstacle_distance"]:.2f} m ahead' if 'obstacle_distance' in st else ''))
+                if follower.state in ('row_end', 'lost', 'stuck'):
+                    print({'row_end': 'Row end reached.', 'lost': 'Lost the rows, stopped.',
+                           'stuck': 'Blocked too long, gave up.'}[follower.state])
                     break
             time.sleep(0.02)
     except KeyboardInterrupt:
