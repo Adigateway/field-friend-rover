@@ -92,6 +92,13 @@ recorder on the real rover will write the same format, so a real vineyard can be
 python3 -m vineyard_sim.make_vineyard --rows 10 --length 60 --heading 30 -o big.json
 ```
 
+## Drawing on the map (for navigation code)
+
+Navigation code can draw its plans on the viewer: `POST /overlay/<name>` with
+`{"lines": [{"points": [[x, y], ...], "color": "route", "width": 3, "dash": [6, 5], "arrow": true}],
+"points": [{"x": .., "y": .., "label": "1"}]}`. Posting `null` removes it. `GET /spec` returns
+the vineyard file. `vineyard_nav.plan_route --show` uses both.
+
 ## Tests
 
 ```bash
@@ -116,8 +123,10 @@ test/test_sim.py
 
 ## Next steps (the vineyard navigation plan)
 
+These live in `vineyard_nav` (see its README).
+
 1. ~~Simulator~~ (this package)
-2. Row map and route generator: vineyard file → alley-by-alley route
+2. ~~Row map and route generator~~: vineyard file → alley-by-alley route
 3. Row following from the LiDAR (stay centred between the vine lines)
 4. Obstacle stop in the row
 5. Headland turn with A* around obstacles

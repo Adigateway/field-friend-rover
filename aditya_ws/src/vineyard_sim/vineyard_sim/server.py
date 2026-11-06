@@ -4,12 +4,17 @@ Small HTTP server for the browser viewer (standard library only).
   GET  /                 viewer page
   GET  /world            rows and all objects (re-fetched when state.world_version changes)
   GET  /state            rover, sensors, collisions (polled ~10 times a second)
+  GET  /spec             the vineyard file (rows as GPS A/B points), e.g. for the route planner
+  GET  /overlays         extra drawings from navigation code (re-fetched when overlay_version changes)
   POST /cmd              {"v": m/s, "w": rad/s}   drive from the keyboard (same limits as /cmd_vel)
   POST /obstacle         {"x": .., "y": .., "r": ..}   add an obstacle
   POST /obstacle/remove  {"x": .., "y": ..}             remove the nearest obstacle
   POST /estop            {"on": true|false}
   POST /gps              {"mode": "rtk"|"single"}
   POST /reset            rover back to the start (obstacles stay)
+  POST /overlay/<name>   {"lines": [{"points": [[x, y], ..], "color", "width", "dash", "arrow"}],
+                          "points": [{"x", "y", "color", "label"}]}   draw on the map; null removes
+                         colors: CSS names or viewer tokens like "route", "route2", "obstacle"
 """
 import json
 import os
@@ -23,6 +28,8 @@ class SimServer:
     def __init__(self, sim, lock, port=8090, host='0.0.0.0'):
         self.sim = sim
         self.lock = lock
+        self.overlays = {}
+        self.overlay_version = 0
         handler = type('Handler', (_Handler,), {'srv': self})
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
@@ -61,7 +68,13 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(200, sim.world.to_json())
         elif path == '/state':
             with lock:
-                self._send(200, sim.state())
+                state = sim.state()
+            state['overlay_version'] = self.srv.overlay_version
+            self._send(200, state)
+        elif path == '/spec':
+            self._send(200, sim.world.spec)
+        elif path == '/overlays':
+            self._send(200, self.srv.overlays)
         else:
             self._send(404, {'error': 'not found'})
 
@@ -69,10 +82,21 @@ class _Handler(BaseHTTPRequestHandler):
         sim, lock = self.srv.sim, self.srv.lock
         try:
             n = int(self.headers.get('Content-Length') or 0)
-            body = json.loads(self.rfile.read(n) or b'{}')
+            raw = self.rfile.read(n)
+            body = json.loads(raw) if raw else {}
         except (ValueError, json.JSONDecodeError):
             return self._send(400, {'error': 'bad JSON'})
         path = self.path.split('?')[0]
+        if path.startswith('/overlay/'):
+            name = path[len('/overlay/'):]
+            if body is None:
+                self.srv.overlays.pop(name, None)
+            elif not isinstance(body, dict):
+                return self._send(400, {'error': 'overlay must be an object or null'})
+            else:
+                self.srv.overlays[name] = body
+            self.srv.overlay_version += 1
+            return self._send(200, {'ok': True})
         try:
             with lock:
                 if path == '/cmd':

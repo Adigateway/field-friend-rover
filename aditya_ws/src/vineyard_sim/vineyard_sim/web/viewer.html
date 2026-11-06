@@ -9,14 +9,14 @@
     --bg: #f6f5f1; --panel: #ffffff; --text: #1f2421; --muted: #6b716d; --line: #dcdcd6;
     --ground: #ece9df; --alley: #d6d0bb; --grid: #e3dfd2; --trunk: #6b4a2b; --post: #7d7f86; --anchor: #b0452a;
     --leaf: rgba(70, 140, 60, 0.35); --obstacle: #d43c3c; --robot: #1f6feb; --odom: #8a5cd1;
-    --gps: #e08a00; --scan: #e5484d; --path: rgba(31, 111, 235, 0.45); --ok: #2f8f46; --bad: #d43c3c;
+    --gps: #e08a00; --scan: #e5484d; --path: rgba(31, 111, 235, 0.45); --ok: #2f8f46; --bad: #d43c3c; --route: #0b8a76; --route2: #c2410c;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #151816; --panel: #1d211f; --text: #e6e8e4; --muted: #9aa19c; --line: #2f3531;
       --ground: #1a1d1b; --alley: #3a4a36; --grid: #232724; --trunk: #b8895a; --post: #a3a6ad; --anchor: #ff7a59;
       --leaf: rgba(110, 190, 95, 0.30); --obstacle: #ff5f5f; --robot: #58a6ff; --odom: #b694ff;
-      --gps: #ffb340; --scan: #ff6b70; --path: rgba(88, 166, 255, 0.45); --ok: #4cc26a; --bad: #ff5f5f;
+      --gps: #ffb340; --scan: #ff6b70; --path: rgba(88, 166, 255, 0.45); --ok: #4cc26a; --bad: #ff5f5f; --route: #3fd0b5; --route2: #ff9a5c;
     }
   }
   * { box-sizing: border-box; }
@@ -89,6 +89,7 @@
     <label><input type="checkbox" id="s-gps" checked><span class="sw" style="background:var(--gps)"></span>GPS fixes</label>
     <label><input type="checkbox" id="s-odom" checked><span class="sw" style="background:var(--odom)"></span>Odometry estimate</label>
     <label><input type="checkbox" id="s-path" checked><span class="sw" style="background:var(--path)"></span>True path</label>
+    <label><input type="checkbox" id="s-overlay" checked><span class="sw" style="background:var(--route)"></span>Route / navigation drawings</label>
     <label><input type="checkbox" id="s-leaf" checked><span class="sw" style="background:var(--leaf)"></span>Leaves</label>
 
     <h2>Help</h2>
@@ -105,9 +106,9 @@
 (function () {
   'use strict';
   var canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
-  var world = null, state = null, worldVersion = -1;
+  var world = null, state = null, worldVersion = -1, overlays = {}, overlayVersion = -1;
   var view = {cx: 0, cy: 0, scale: 20};     // world centre, pixels per metre
-  var follow = false;
+  var follow = false, userMoved = false;   // until the user pans/zooms, keep the vineyard fitted
   var path = [], gpsPts = [], odomPath = [];
   var css = getComputedStyle(document.documentElement);
   function col(name) { return css.getPropertyValue(name).trim(); }
@@ -115,7 +116,7 @@
   function readColors() {
     css = getComputedStyle(document.documentElement);
     ['--ground', '--alley', '--grid', '--trunk', '--post', '--anchor', '--leaf', '--obstacle', '--robot', '--odom',
-     '--gps', '--scan', '--path', '--text', '--muted', '--ok'].forEach(function (n) { C[n.slice(2)] = col(n); });
+     '--gps', '--scan', '--path', '--text', '--muted', '--ok', '--route', '--route2', '--bad'].forEach(function (n) { C[n.slice(2)] = col(n); });
   }
   readColors();
   if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
@@ -130,8 +131,10 @@
     var r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     canvas.width = Math.round(r.width * d); canvas.height = Math.round(r.height * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
+    if (!userMoved && !follow) fit();
   }
   window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
   function W() { return canvas.getBoundingClientRect().width; }
   function H() { return canvas.getBoundingClientRect().height; }
   function sx(x) { return W() / 2 + (x - view.cx) * view.scale; }
@@ -140,7 +143,7 @@
   function wy(py) { return view.cy - (py - H() / 2) / view.scale; }
 
   function fit() {
-    if (!world) return;
+    if (!world || W() < 10 || H() < 10) return;
     var xs = [], ys = [];
     world.rows.forEach(function (r) { xs.push(r[0], r[2]); ys.push(r[1], r[3]); });
     if (state) { xs.push(state.truth.x); ys.push(state.truth.y); }
@@ -167,6 +170,10 @@
       if (state && s.t < state.t) { path = []; gpsPts = []; odomPath = []; }   // reset
       state = s;
       if (s.world_version !== worldVersion) loadWorld();
+      if (s.overlay_version !== overlayVersion) {
+        overlayVersion = s.overlay_version;
+        fetch('/overlays').then(function (r) { return r.json(); }).then(function (o) { overlays = o; });
+      }
       var last = path[path.length - 1];
       if (!last || Math.hypot(last[0] - s.truth.x, last[1] - s.truth.y) > 0.05) {
         path.push([s.truth.x, s.truth.y]); odomPath.push([s.odom.x, s.odom.y]);
@@ -227,6 +234,31 @@
     ctx.restore();
   }
 
+  function arrowHead(a, b, color) {
+    var ang = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), mx = (sx(a[0]) + sx(b[0])) / 2, my = (sy(a[1]) + sy(b[1])) / 2;
+    ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
+    ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-5, -5); ctx.lineTo(-5, 5); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.restore();
+  }
+  function drawOverlays() {
+    Object.keys(overlays).forEach(function (name) {
+      var o = overlays[name] || {};
+      (o.lines || []).forEach(function (l) {
+        var c = C[l.color] || l.color || C.route;
+        line(l.points, c, l.width || 2, l.dash);
+        if (l.arrow) for (var i = 1; i < l.points.length; i++) arrowHead(l.points[i - 1], l.points[i], c);
+      });
+      (o.points || []).forEach(function (p) {
+        var c = C[p.color] || p.color || C.route;
+        circle(p.x, p.y, 0, c, 4);
+        if (p.label) {
+          ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = c;
+          ctx.fillText(p.label, sx(p.x) + 6, sy(p.y) + 4);
+        }
+      });
+    });
+  }
+
   function draw() {
     requestAnimationFrame(draw);
     if (follow && state) { view.cx = state.truth.x; view.cy = state.truth.y; }
@@ -256,6 +288,7 @@
         ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.stroke();
       }
     });
+    if (show('s-overlay')) drawOverlays();
     if (!state) return;
     if (show('s-path')) line(path, C.path, 2);
     if (show('s-odom')) line(odomPath, C.odom, 1.5, [5, 4]);
@@ -287,7 +320,7 @@
     if (!drag) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-    if (drag.moved) { setFollow(false); view.cx -= dx / view.scale; view.cy += dy / view.scale; drag.x = e.clientX; drag.y = e.clientY; }
+    if (drag.moved) { userMoved = true; setFollow(false); view.cx -= dx / view.scale; view.cy += dy / view.scale; drag.x = e.clientX; drag.y = e.clientY; }
   });
   window.addEventListener('mouseup', function (e) {
     if (drag && !drag.moved && e.target === canvas) {
@@ -297,7 +330,7 @@
     drag = null;
   });
   canvas.addEventListener('wheel', function (e) {
-    e.preventDefault();
+    e.preventDefault(); userMoved = true;
     var r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     var bx = wx(px), by = wy(py);
     view.scale = Math.max(2, Math.min(400, view.scale * Math.exp(-e.deltaY * 0.0015)));
@@ -330,7 +363,7 @@
     if (on && !follow) view.scale = Math.max(view.scale, 45);
     follow = on; document.getElementById('follow').classList.toggle('on', on); }
   document.getElementById('follow').onclick = function () { setFollow(!follow); };
-  document.getElementById('fit').onclick = function () { setFollow(false); fit(); };
+  document.getElementById('fit').onclick = function () { setFollow(false); userMoved = false; fit(); };
   document.getElementById('estop').onclick = function () { post('/estop', {on: !(state && state.estop)}); };
   document.getElementById('reset').onclick = function () { post('/reset'); };
   document.getElementById('gps-rtk').onclick = function () { post('/gps', {mode: 'rtk'}); };
