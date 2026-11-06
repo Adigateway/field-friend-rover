@@ -9,8 +9,8 @@ Autonomous driving through the whole vineyard. It's built step by step against t
 | 2 | Row map + route: record the rows, plan the alley-by-alley route | done |
 | 3 | Row following from the LiDAR | done |
 | 4 | Obstacle stop in the alley | done |
-| 5 | **Headland turn with A* around obstacles** | **done** |
-| 6 | Mission manager on ROS (switches modes until every alley is done) | next (the logic is in `mission.py`) |
+| 5 | Headland turn with A* around obstacles | done |
+| 6 | **Mission manager: the whole vineyard by itself, on ROS** | **done, one open issue without RTK** |
 
 ## Step 2: the route
 
@@ -277,8 +277,97 @@ The viewer shows the route (green), the planned headland path (orange, labelled 
 turn state) and the rover's own position estimate (purple dot). Click in the headland to drop
 obstacles in its way.
 
-`mission.py` holds the whole loop (alley → turn → alley …) as plain Python. Step 6 puts it on
-ROS, with progress reporting and what to do when something fails.
+## Step 6: the mission manager (the whole vineyard by itself)
+
+`mission.py` keeps switching between the modes until every alley of the route is done:
+
+```
+ start ──► calibrate ──► approach ─┐          (only if not already in front of alley 1)
+   │                               ▼
+   └─────────────────────────► ALLEY ──row end──► TURN (A*) ──lined up──► ALLEY ──► … ──► DONE
+                                  │                  │
+                                FAILED ◄─────────────┘        (resume = retry that step)
+```
+
+| Mode | What the rover does | Ends when |
+|---|---|---|
+| start | waits for a GPS position, checks if it already looks down alley 1 | decided on the first scan |
+| calibrate | drives straight (stopping/turning away from anything ahead) until the GPS track gives the heading: 2 m with RTK, 6 m without | heading known |
+| approach | A* to the entry of the current alley, line up with its rows | lined up |
+| alley | follows the centre line, slows/stops for obstacles | row end (LiDAR, or the position is 0.8 m past the row ends) |
+| turn | A* through the headland to the next alley's entry, line up with its rows | lined up |
+| done | stops | |
+| failed | stops: lost the rows, blocked > 60 s, no way through the headland | operator resumes (retry) |
+
+**Self-healing.** If the rover is blocked for 4 s while still *in front of* an alley (it came out
+of a turn off to one side, with an end post ahead), it goes back to `approach` and reaches the
+entry again with A\*. In the headland, if its safety bubble keeps it waiting for 2 s, it backs
+up 40 cm (or turns on the spot) and plans again.
+
+**`runner.py`, the operator layer.** It's the same code in the ROS node and in the simulator
+tools.
+
+- start / pause / resume / stop.
+- The **e-stop pauses**, and releasing it isn't enough: it needs an explicit resume.
+- **resume after a failure** retries the failed step.
+- **Zero speed** if no LiDAR scan or odometry arrived for 0.5 s.
+
+**GPS accuracy (also changed in `aditya_ws/src/gps_reader`).** `NavSatFix` has no status for
+RTK *float*, so the GPS reader now puts the typical accuracy of each fix type into the
+covariance: about 2 cm (RTK fixed), 30 cm (float), 1.5 m (plain GPS). Only centimetre fixes
+correct the position quickly. Float GPS right after leaving the canopy once pulled the rover
+0.8 m off to the side.
+
+### On the rover / with ROS
+
+```bash
+ros2 launch vineyard_nav mission.launch.py vineyard:=home          # /root/aditya_ws/vineyards/home.json
+ros2 service call /mission/start  std_srvs/srv/Trigger
+ros2 service call /mission/pause  std_srvs/srv/Trigger
+ros2 service call /mission/resume std_srvs/srv/Trigger              # also: retry after a failure
+ros2 service call /mission/stop   std_srvs/srv/Trigger
+ros2 topic echo /mission/status                                      # JSON: state, mode, alley, events
+```
+
+It listens to `/scan`, `/odom`, `/fix` and `/emergency_stop`, and publishes `/cmd_vel`.
+Launch arguments: `alleys` (0 = all), `outer` (also the outer lanes), `laser_x`, `autostart`.
+To try it against the simulator on ROS instead of the rover:
+`ros2 launch vineyard_sim sim.launch.py`, then the mission launch above.
+
+### Watch the whole mission (laptop)
+
+```bash
+cd Simulation/vineyard_sim && python3 -m vineyard_sim.standalone --rows 5 --length 15   # terminal 1
+cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route                       # terminal 2
+```
+
+The current mode is written next to the rover on the map, and the terminal prints every
+mode change. Space in the viewer is the e-stop: it pauses, and in this demo releasing Space
+continues. Click to drop obstacles.
+
+### Results
+
+Full-size vineyards (8 rows × 40 m = 7 alleys, about 315 m and 19 min each), 3 runs per scenario:
+
+| Scenario | Done, no contact, right mode sequence | Worst distance from centre |
+|---|---|---|
+| RTK, start in front of alley 1 | 3/3 | 4.9 cm |
+| Start anywhere, any heading | 3/3 | 4.8 cm |
+| People in 2 alleys + boxes in 2 headlands | 3/3 | 4.6 cm |
+| **No RTK (plain GPS)** | **2/3: OPEN ISSUE, see below** | 2.26 m in one run |
+| People + boxes, no RTK | 1/1 finished (run cut short) | 5.0 cm |
+
+**Open issue (2026-11-06, still to fix):** without RTK, one run had a collision and got stuck
+in the last alley, and another drifted 2.26 m off the alley centre. This came up after the last
+change of step 6, which lets the rows correct the position at the alley *entry* as well (the
+`trusted` condition in `mission.py`, `_alley`). Before that change the same no-RTK runs were
+3/3. Next: reproduce with
+`PYTHONPATH=.:../vineyard_sim python3` → `run_mission(make_sim(1, rows=8, length=40.0, gps='single'))`,
+and probably narrow or undo that change.
+
+Live in the viewer (5 rows, 4 alleys): ALLEY 1 → TURN → ALLEY 2 → TURN → ALLEY 3 (stopped for a
+person, drove on when they left) → TURN → ALLEY 4 → DONE. It went around a box in a headland,
+with no contact over 80 m. Odometry alone would have been 14 m off by the end.
 
 ## Files
 
@@ -295,12 +384,16 @@ vineyard_nav/
   localization.py  position + heading from odometry, GPS and the rows
   grid_planner.py  headland map (10 cm grid) and A*
   headland.py      the headland turn: map, plan, drive, line up with the next alley
-  mission.py       alley -> turn -> alley ... for the whole route
-  drive_route.py   watch the rover drive the route in the simulator (laptop)
+  mission.py       the modes: start, calibrate, approach, alley, turn, done / failed
+  runner.py        start / pause / resume / stop, e-stop, sensor timeouts (used by the ROS node)
+  mission_node.py  ROS node: the whole mission on the rover
+  drive_route.py   watch the whole mission in the simulator (laptop)
+launch/mission.launch.py
   row_follower_node.py  ROS node for row following
   follow_row.py    watch the follower drive the simulator (laptop)
   evaluate.py      score the follower in the simulator, faster than real time
-test/test_route.py, test/test_row_follow.py, test/test_obstacle.py, test/test_headland.py
+test/test_route.py, test/test_row_follow.py, test/test_obstacle.py, test/test_headland.py,
+test/test_mission.py
 ```
 
 ## Tests

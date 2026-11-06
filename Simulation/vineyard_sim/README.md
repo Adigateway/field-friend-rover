@@ -130,4 +130,4 @@ These live in `vineyard_nav` (see its README).
 3. ~~Row following from the LiDAR~~ (stay centred between the vine lines)
 4. ~~Obstacle stop in the row~~
 5. ~~Headland turn with A* around obstacles~~
-6. Mission manager that switches between the modes until every alley is done
+6. ~~Mission manager~~ that switches between the modes until every alley is done

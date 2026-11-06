@@ -28,7 +28,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import LaserScan, NavSatFix, NavSatStatus
 from std_msgs.msg import Bool
 
-from vineyard_sim.sensors import QUALITY_STATUS
+from vineyard_sim.sensors import QUALITY_SIGMA, QUALITY_STATUS
 from vineyard_sim.server import SimServer
 from vineyard_sim.sim import Simulation
 from vineyard_sim.world import Vineyard, generate_spec, load_spec
@@ -145,7 +145,9 @@ class SimNode(Node):
         m.status.status = QUALITY_STATUS[quality]
         m.status.service = NavSatStatus.SERVICE_GPS
         m.latitude, m.longitude, m.altitude = lat, lon, 0.0
-        m.position_covariance_type = NavSatFix.COVARIANCE_TYPE_UNKNOWN   # same as gps_reader
+        sigma = QUALITY_SIGMA[quality]                                  # same as gps_reader
+        m.position_covariance = [sigma ** 2, 0.0, 0.0, 0.0, sigma ** 2, 0.0, 0.0, 0.0, (2 * sigma) ** 2]
+        m.position_covariance_type = NavSatFix.COVARIANCE_TYPE_APPROXIMATED
         self.fix_pub.publish(m)
 
     def _pub_scan(self, ranges, lidar):

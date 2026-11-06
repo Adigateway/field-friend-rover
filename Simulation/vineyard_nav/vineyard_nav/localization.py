@@ -23,12 +23,14 @@ from vineyard_nav.geo import to_local, wrap
 
 
 class PoseEstimator:
-    def __init__(self, lat0, lon0, gps_gain=0.15, row_gain=0.3, gps_heading_dist=2.0, plain_gps_gain=0.005):
+    def __init__(self, lat0, lon0, gps_gain=0.15, row_gain=0.3, gps_heading_dist=2.0, plain_gps_gain=0.005,
+                 plain_heading_dist=6.0):
         self.lat0, self.lon0 = lat0, lon0
         self.gps_gain = gps_gain              # share of the GPS error corrected per RTK fix
         self.plain_gps_gain = plain_gps_gain  # ... per fix without RTK (metre-level error)
         self.row_gain = row_gain              # share of the row error corrected per scan
-        self.gps_heading_dist = gps_heading_dist
+        self.gps_heading_dist = gps_heading_dist      # m of straight driving for a heading (RTK)
+        self.plain_heading_dist = plain_heading_dist  # ... without RTK (noisier, so longer)
         self.dx = self.dy = self.dyaw = 0.0   # correction: vineyard = rotate(dyaw) * odom + (dx, dy)
         self.odom = None                      # last odometry pose (x, y, yaw)
         self.has_position = False
@@ -60,9 +62,10 @@ class PoseEstimator:
         self.odom = (x, y, yaw)
 
     def update_gps(self, lat, lon, rtk=True):
-        """rtk: the fix is RTK (NavSatFix status GBAS_FIX). Without RTK the GPS can be a metre
-        off; the rows give a centimetre position at every row end and a turn is only a few
-        metres of odometry, so plain GPS only nudges the estimate very gently."""
+        """rtk: the fix is centimetre-accurate (RTK FIXED). RTK float (tens of cm, common for a
+        few seconds after leaving the canopy) and plain GPS (about a metre) count as not
+        precise: the rows give a centimetre position at every row end and a turn is only a few
+        metres of odometry, so imprecise fixes only nudge the estimate very gently."""
         if self.odom is None:
             return
         gx, gy = to_local(lat, lon, self.lat0, self.lon0)
@@ -72,10 +75,9 @@ class PoseEstimator:
             self.has_position = True
         else:
             self._shift(gx - x, gy - y, self.gps_gain if rtk else self.plain_gps_gain)
-        if rtk:
-            self._gps_heading(gx, gy)
+        self._gps_heading(gx, gy, self.gps_heading_dist if rtk else self.plain_heading_dist)
 
-    def _gps_heading(self, gx, gy):
+    def _gps_heading(self, gx, gy, needed):
         """Driving straight: the direction of the GPS track is the heading (only used until a
         better heading from the rows is available)."""
         if self.heading_known:
@@ -86,7 +88,7 @@ class PoseEstimator:
         if st is None or abs(wrap(oyaw - st[4])) > math.radians(3):
             self._straight = (gx, gy, ox, oy, oyaw)        # (re)start a straight stretch
             return
-        if math.hypot(ox - st[2], oy - st[3]) >= self.gps_heading_dist:
+        if math.hypot(ox - st[2], oy - st[3]) >= needed:
             track = math.atan2(gy - st[1], gx - st[0])
             moved = math.atan2(oy - st[3], ox - st[2])
             backwards = abs(wrap(moved - oyaw)) > math.pi / 2

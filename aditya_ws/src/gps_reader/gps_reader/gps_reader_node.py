@@ -15,6 +15,11 @@ FIX_STATUS = {
     '5': NavSatStatus.STATUS_GBAS_FIX,  # RTK float
 }
 
+# NavSatFix has no status for RTK float, so the typical horizontal accuracy (1 sigma, m) of each
+# GGA quality goes into position_covariance. Navigation uses it to tell RTK fixed (cm) from float
+# (tens of cm), which matters under the vine canopy.
+TYPICAL_SIGMA = {'1': 1.5, '2': 0.8, '4': 0.02, '5': 0.3}
+
 
 class GPSReader(Node):
     def __init__(self):
@@ -62,7 +67,9 @@ class GPSReader(Node):
         if parts[5] == 'W': msg.longitude *= -1
         if parts[9]:
             msg.altitude = float(parts[9])
-        msg.position_covariance_type = NavSatFix.COVARIANCE_TYPE_UNKNOWN
+        sigma = TYPICAL_SIGMA[quality]
+        msg.position_covariance = [sigma ** 2, 0.0, 0.0, 0.0, sigma ** 2, 0.0, 0.0, 0.0, (2 * sigma) ** 2]
+        msg.position_covariance_type = NavSatFix.COVARIANCE_TYPE_APPROXIMATED
         self.pub.publish(msg)
         self.get_logger().info(
             f"GPS fix (quality {quality}) → lat {msg.latitude:.7f}, lon {msg.longitude:.7f}",

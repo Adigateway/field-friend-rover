@@ -10,6 +10,8 @@ import math
 STATUS_FIX = 0
 STATUS_GBAS_FIX = 2
 QUALITY_STATUS = {'rtk_fixed': STATUS_GBAS_FIX, 'rtk_float': STATUS_GBAS_FIX, 'single': STATUS_FIX}
+# typical accuracy (m) that gps_reader puts into position_covariance for each quality
+QUALITY_SIGMA = {'rtk_fixed': 0.02, 'rtk_float': 0.3, 'single': 1.5}
 
 # Per quality: white noise sigma (m), slowly wandering bias sigma (m) and its time constant (s)
 GPS_ERROR = {

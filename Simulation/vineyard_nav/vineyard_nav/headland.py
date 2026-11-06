@@ -13,7 +13,9 @@ Step 5c: the headland turn: from the end of one alley to the start of the next.
 
 While driving it re-plans every `replan_every` s with the newest LiDAR data, and at once if
 something new blocks the path. It never drives into a LiDAR point straight in front of it
-(safety bubble). If there is no path at all it waits (state 'blocked') and keeps re-planning,
+(safety bubble). If the bubble keeps it waiting for `unstick_after` s (e.g. it starts right
+next to a post and every path leaves at that angle), it backs up `back_distance` m, or turns
+on the spot if something is behind it too, and plans again from there. If there is no path at all it waits (state 'blocked') and keeps re-planning,
 and gives up after `give_up_after` s (state 'failed').
 
 Everything is in the vineyard's local metres, using the PoseEstimator's pose (GPS + odometry).
@@ -40,6 +42,8 @@ DEFAULTS = {
     'front': 0.5,
     'half_width': 0.35,
     'give_up_after': 60.0,   # s without a path
+    'unstick_after': 2.0,    # s waiting at the safety bubble before backing up
+    'back_distance': 0.4,    # m
     'hard_radius': 0.5,      # m, see grid_planner
     'soft_radius': 1.0,
     'alley_width': 2.2,      # for the row detector used when aligning
@@ -64,6 +68,8 @@ class HeadlandTurn:
         self.state = 'planning'
         self.last_plan = -1e9
         self.no_path_since = None
+        self.waiting_since = None
+        self.recovery = None         # {'mode': 'back'|'dodge', ...}
         self.target = None
         self.aligner = RowDetector(alley_width=self.p['alley_width'])
         self.align_source = None     # 'rows' or 'estimate'
@@ -111,6 +117,11 @@ class HeadlandTurn:
         if self.state in ('align', 'look') or dist_goal < p['goal_tolerance']:
             return self._align(scan_points, yaw)
 
+        if self.recovery is not None:
+            out = self._recover(near, t, pose)
+            if out is not None:
+                return out
+
         if (self.path is None or t - self.last_plan >= p['replan_every']
                 or (self.map is not None and self._new_obstacle_on_path(near, pose))):
             self._plan(pose, t)
@@ -131,11 +142,39 @@ class HeadlandTurn:
         if any(p['front'] < px <= p['front'] + p['bubble'] and abs(py) <= p['half_width'] for px, py in near):
             self.state = 'waiting'                         # something right in front: re-plan
             self.last_plan = -1e9
+            if self.waiting_since is None:
+                self.waiting_since = t
+            elif t - self.waiting_since > p['unstick_after']:
+                self.recovery = {'mode': 'back', 'from': (x, y), 't': t}
+                self.waiting_since = None
             return 0.0, 0.0
+        self.waiting_since = None
         v = p['speed'] * max(0.3, math.cos(alpha)) * min(1.0, dist_goal / 0.6 + 0.3)
         Ld = max(0.2, math.hypot(tx - x, ty - y))
         w = 2.0 * v * math.sin(alpha) / Ld
         return v, max(-p['turn_rate'], min(p['turn_rate'], w))
+
+    def _recover(self, near, t, pose):
+        """Back up a little (or turn away if something is behind too). None when finished."""
+        p, r = self.p, self.recovery
+        x, y, yaw = pose
+        if r['mode'] == 'back':
+            self.state = 'backing'
+            moved = math.hypot(x - r['from'][0], y - r['from'][1])
+            rear = any(-p['front'] - 0.6 <= px < -p['front'] and abs(py) <= p['half_width'] for px, py in near)
+            if moved < p['back_distance'] and not rear and t - r['t'] < 8.0:
+                return -0.1, 0.0
+            if rear and moved < 0.1:
+                self.recovery = {'mode': 'dodge', 'to': wrap(yaw + math.radians(45))}
+                return 0.0, 0.0
+        elif r['mode'] == 'dodge':
+            self.state = 'dodging'
+            err = wrap(r['to'] - yaw)
+            if abs(err) > math.radians(3):
+                return 0.0, math.copysign(p['turn_rate'], err)
+        self.recovery = None
+        self.last_plan = -1e9                              # plan again from here
+        return None
 
     def _align(self, scan_points, yaw):
         """Turn on the spot to face down the new alley ("stop and look"):

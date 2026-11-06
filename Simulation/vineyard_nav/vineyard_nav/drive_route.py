@@ -7,9 +7,11 @@ alley, ... (laptop, no ROS).
   terminal 2:  cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route            (all alleys)
                cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route --alleys 2
 
-It uses only what the real rover has: the raw odometry, the GPS fixes and the LiDAR scan.
-The route is planned from the vineyard file and the first GPS fix. The viewer shows the
-route (green), the planned headland path (orange) and the row lines the rover sees.
+It runs the same MissionRunner as the ROS node and uses only what the real rover has: the
+raw odometry, the GPS fixes, the LiDAR scan and the e-stop (Space in the viewer pauses it;
+press Space again to release and it continues). The route is planned from the vineyard file
+and the first GPS fix. The viewer shows the route (green), the current mode next to the
+rover, the planned headland path (orange) and the row lines the rover sees.
 
 Drop obstacles in the headland or the alleys (click) to see it plan around them or wait.
 Ctrl+C stops the rover.
@@ -20,10 +22,9 @@ import math
 import time
 import urllib.request
 
-from vineyard_nav.geo import to_local
-from vineyard_nav.mission import Mission
-from vineyard_nav.route import plan_route, to_overlay
+from vineyard_nav.route import to_overlay
 from vineyard_nav.row_detect import scan_to_points
+from vineyard_nav.runner import MissionRunner
 
 
 def http(url, body=None):
@@ -33,8 +34,25 @@ def http(url, body=None):
         return json.loads(r.read())
 
 
-def overlay(mission, scan_pose):
+def mode_label(runner):
+    m = runner.mission
+    if runner.state != 'running' or m is None:
+        return runner.state.upper() + (f' ({runner.pause_reason})' if runner.state == 'paused' else '')
+    n = len(m.legs)
+    if m.phase == 'alley':
+        return f'ALLEY {m.leg_i + 1}/{n} · {m.follower.state}'
+    if m.phase == 'turn':
+        return f'TURN → alley {m.leg_i + 2}/{n} (A*) · {m.turn.state}'
+    if m.phase == 'approach':
+        return f'TO ALLEY 1 (A*) · {m.turn.state}'
+    return m.phase.upper()
+
+
+def overlay(runner, scan_pose):
+    mission = runner.mission
     out = {'lines': [], 'points': []}
+    if mission is None:
+        return out
     if mission.phase == 'turn' and mission.turn.path:
         out['lines'].append({'points': [list(p) for p in mission.turn.path], 'color': 'route2',
                              'width': 3, 'arrow': True})
@@ -53,9 +71,7 @@ def overlay(mission, scan_pose):
         for x, y in mission.follower.obstacles.points:
             wx, wy = world(x, y)
             out['points'].append({'x': wx, 'y': wy, 'color': 'obstacle'})
-    p = mission.est.pose()
-    if p and mission.est.has_position:
-        out['points'].append({'x': p[0], 'y': p[1], 'color': 'odom', 'label': 'estimate'})
+    out['points'].append({'x': scan_pose[0], 'y': scan_pose[1], 'color': 'text', 'label': '  ' + mode_label(runner)})
     return out
 
 
@@ -67,39 +83,45 @@ def main():
     args = ap.parse_args()
 
     spec = http(args.sim + '/spec')
-    state = http(args.sim + '/state')
-    while not (state.get('gps') and state['gps'].get('fix')):
-        time.sleep(0.2)
-        state = http(args.sim + '/state')
-    start = to_local(state['gps']['lat'], state['gps']['lon'], spec['origin']['lat'], spec['origin']['lon'])
-    route = plan_route(spec, start=start, include_outer=args.outer)
-    mission = Mission(spec, route, alleys=args.alleys)
-    http(args.sim + '/overlay/route', to_overlay(route))
-    print(f'Route: {len(mission.legs)} alleys. Ctrl+C to stop.')
-
+    runner = MissionRunner(spec, alleys=args.alleys, include_outer=args.outer)
+    runner.start()
+    print('Mission started, waiting for GPS. Ctrl+C to stop.')
     last_scan = last_gps = None
-    shown = 0
+    shown, shown_route, last_label = 0, False, None
     try:
-        while mission.phase not in ('done', 'failed'):
+        while runner.state not in ('done', 'failed', 'stopped'):
             state = http(args.sim + '/state')
+            t = state['t']
             o = state['odom_raw']
-            mission.on_odom(o['x'], o['y'], o['yaw'])
+            runner.on_odom(o['x'], o['y'], o['yaw'], t)
+            runner.on_estop(state['estop'], t)
+            if runner.state == 'paused' and runner.pause_reason == 'e-stop' and not state['estop']:
+                runner.resume()                       # in the demo: releasing Space continues
             g = state.get('gps')
             if g and g.get('fix') and g['t'] != last_gps:
                 last_gps = g['t']
-                mission.on_gps(g['lat'], g['lon'], rtk=g['quality'] != 'single')
+                runner.on_gps(g['lat'], g['lon'], g['quality'] == 'rtk_fixed', t)
+            if runner.route and not shown_route:
+                http(args.sim + '/overlay/route', to_overlay(runner.route))
+                print(f'Route: {len(runner.mission.legs)} alleys')
+                shown_route = True
             scan = state.get('scan')
             if scan and scan['t'] != last_scan:
                 last_scan = scan['t']
                 pts = scan_to_points(scan['ranges'], scan['angle_min'], scan['increment'], scan['mount_x'])
-                v, w = mission.on_scan(pts, state['t'])
+                v, w = runner.on_scan(pts, t)
                 http(args.sim + '/cmd', {'v': v, 'w': w, 'source': 'mission'})
-                http(args.sim + '/overlay/mission', overlay(mission, scan['pose']))
-                for t, text in mission.log[shown:]:
-                    print(f'{t:7.1f} s  {text}')
-                shown = len(mission.log)
+                http(args.sim + '/overlay/mission', overlay(runner, scan['pose']))
+                label = mode_label(runner)
+                if label.split(' ·')[0] != (last_label or '').split(' ·')[0] or 'blocked' in label and label != last_label:
+                    print(f'{t:7.1f} s  mode: {label}')
+                last_label = label
+                if runner.mission:
+                    for te, text in runner.mission.log[shown:]:
+                        print(f'{te:7.1f} s    {text}')
+                    shown = len(runner.mission.log)
             time.sleep(0.02)
-        print('Finished.' if mission.phase == 'done' else f'Stopped: {mission.reason}')
+        print('Finished.' if runner.state == 'done' else f'Stopped: {runner.state} {runner.mission.reason if runner.mission else ""}')
     except KeyboardInterrupt:
         pass
     finally:

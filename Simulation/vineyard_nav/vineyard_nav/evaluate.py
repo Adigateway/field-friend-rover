@@ -78,7 +78,7 @@ def run_two_alleys(sim, obstacle=None, max_time=900.0, dt=0.02, alleys=2, follow
     route = plan_route(world.spec, start=(sim.x, sim.y))
     mission = Mission(world.spec, route, follower_kw, turn_kw, alleys=alleys)
     legs = mission.legs
-    sim.on_gps = lambda lat, lon, q: mission.on_gps(lat, lon, rtk=q != 'single')
+    sim.on_gps = lambda lat, lon, q: mission.on_gps(lat, lon, rtk=q == 'rtk_fixed')
     if obstacle:
         a, b, g = legs[0]['from'], legs[0]['to'], legs[1]['from']
         L = math.hypot(b['x'] - a['x'], b['y'] - a['y'])
@@ -129,6 +129,83 @@ def run_two_alleys(sim, obstacle=None, max_time=900.0, dt=0.02, alleys=2, follow
     result['alley2_max_error'] = round(max(alley_errors), 3) if alley_errors else None
     result['time'] = round(sim.t, 1)
     return result
+
+
+def run_mission(sim, alleys=None, include_outer=False, max_time=4000.0, dt=0.02, on_tick=None):
+    """The whole route through the MissionRunner (what the ROS node runs), fed only with what the
+    real rover has: raw odometry, GPS fixes (RTK or not), the LiDAR and the e-stop.
+    on_tick(sim, runner) is called every scan, e.g. to drop obstacles or press the e-stop.
+    Returns the mode sequence, collisions and how well it stayed centred in the alleys."""
+    from vineyard_nav.runner import MissionRunner
+    runner = MissionRunner(sim.world.spec, alleys=alleys, include_outer=include_outer)
+    runner.start()
+    sim.on_gps = lambda lat, lon, q: runner.on_gps(lat, lon, q == 'rtk_fixed', sim.t)
+    runner._eval = {'modes': [], 'worst': 0.0}
+    return _drive(sim, runner, max_time, dt, on_tick)
+
+
+def continue_mission(sim, runner, max_time=4000.0, dt=0.02, on_tick=None):
+    """resume() a failed or paused mission (as the operator would) and drive on."""
+    runner.resume()
+    return _drive(sim, runner, max_time, dt, on_tick)
+
+
+def _drive(sim, runner, max_time, dt, on_tick):
+    lidar = sim.lidar
+    last_scan_t = None
+    ev = runner._eval
+    modes = ev['modes']            # sequence of mission phases, e.g. alley, turn, alley, ...
+    t_end = sim.t + max_time
+    while sim.t < t_end and runner.state not in ('done', 'failed', 'stopped'):
+        sim.step(dt)
+        runner.on_odom(sim.odom.x, sim.odom.y, sim.odom.yaw, sim.t)
+        runner.on_estop(sim.estop, sim.t)
+        m = runner.mission
+        if m and m.phase == 'alley':
+            along, lateral, row_len = alley_position(m.legs[m.leg_i], sim.x, sim.y)
+            if 2.0 <= along <= row_len - 2.0 and m.follower.state == 'following':
+                ev['worst'] = max(ev['worst'], abs(lateral))
+        if not sim.last_scan or sim.last_scan['t'] == last_scan_t:
+            continue
+        last_scan_t = sim.last_scan['t']
+        pts = scan_to_points(sim.last_scan['ranges'], lidar.angle_min, lidar.increment, lidar.mount_x)
+        v, w = runner.on_scan(pts, sim.t)
+        sim.set_cmd(v, w, 'mission')
+        if m and (not modes or modes[-1] != m.phase):
+            modes.append(m.phase)
+        if on_tick:
+            on_tick(sim, runner)
+    m = runner.mission
+    clean = []                     # without the 'failed' + retry hiccups
+    for x in modes:
+        if x != 'failed' and (not clean or clean[-1] != x):
+            clean.append(x)
+    return {
+        'state': runner.state,
+        'modes': clean,
+        'raw_modes': list(modes),
+        'alleys_done': m.alleys_done if m else 0,
+        'alleys': len(m.legs) if m else None,
+        'collisions': sim.collisions,
+        'last_collision': sim.last_collision,
+        'worst_alley_error': round(ev['worst'], 3),
+        'time': round(sim.t, 1),
+        'distance': round(sim.distance, 1),
+        'events': m.log if m else [],
+        'reason': m.reason if m else None,
+        'runner': runner,
+    }
+
+
+def expected_modes(n_alleys, approach=False):
+    """alley, turn, alley, turn, ..., alley, done (with calibrate/approach first if needed).
+    'start' never shows: it is decided on the first scan."""
+    seq = ['calibrate', 'approach'] if approach else []
+    for i in range(n_alleys):
+        seq.append('alley')
+        if i + 1 < n_alleys:
+            seq.append('turn')
+    return seq + ['done']
 
 
 def make_sim(seed, rows=4, length=40.0, gps='rtk', offset=0.0, angle=0.0, layout=None):
