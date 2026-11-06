@@ -208,3 +208,16 @@ def to_overlay(route):
     end = route['legs'][-1]['to']
     points.append({'x': end['x'], 'y': end['y'], 'color': 'route', 'label': 'end'})
     return {'lines': lines, 'points': points}
+
+
+def alley_position(leg, x, y, headland_offset=DEFAULTS['headland_offset']):
+    """Where (x, y) is relative to an alley leg of the route, in the driving direction:
+    (metres past the row START, metres left of the centre line, row length).
+    0 <= along <= row length means between the rows."""
+    ax, ay = leg['from']['x'], leg['from']['y']
+    bx, by = leg['to']['x'], leg['to']['y']
+    n = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / n, (by - ay) / n
+    along = (x - ax) * ux + (y - ay) * uy - headland_offset
+    lateral = -(x - ax) * uy + (y - ay) * ux
+    return along, lateral, n - 2 * headland_offset

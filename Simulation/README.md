@@ -21,8 +21,8 @@ runs and is tested on a laptop without ROS.
 | 2 | Record the rows, plan the route through every alley | done |
 | 3 | Follow the alley using the LiDAR | done |
 | 4 | Stop for obstacles in the alley | done |
-| 5 | Turn at the row ends, with A* around obstacles | next |
-| 6 | Mission manager: run the whole route by itself | |
+| 5 | Turn at the row ends, with A* around obstacles | done |
+| 6 | Mission manager: run the whole route by itself (on ROS) | next |
 
 ## Quick start (laptop)
 
@@ -30,6 +30,7 @@ runs and is tested on a laptop without ROS.
 cd Simulation/vineyard_sim && python3 -m vineyard_sim.standalone          # terminal 1, then open http://localhost:8090
 cd Simulation/vineyard_nav && python3 -m vineyard_nav.plan_route --from-sim --show   # terminal 2: draw the route
 cd Simulation/vineyard_nav && python3 -m vineyard_nav.follow_row          # terminal 2: drive the first alley
+cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route --alleys 3   # terminal 2: alleys + headland turns
 ```
 
 Tests:

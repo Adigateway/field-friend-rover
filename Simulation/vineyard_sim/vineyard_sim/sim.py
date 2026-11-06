@@ -178,6 +178,7 @@ class Simulation:
                       'v': r(self.v), 'w': r(self.w)},
             'odom': {'x': r(ox), 'y': r(oy), 'yaw': r(oyaw, 4),
                      'error': r(math.hypot(ox - self.x, oy - self.y))},
+            'odom_raw': {'x': r(self.odom.x), 'y': r(self.odom.y), 'yaw': r(self.odom.yaw, 4)},  # as /odom
             'gps': gps,
             'gps_mode': self.gps.mode,
             'scan': scan,

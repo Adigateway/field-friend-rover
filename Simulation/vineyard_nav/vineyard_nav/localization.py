@@ -1,0 +1,125 @@
+"""
+Step 5a: where is the rover in the vineyard? (x, y, yaw in the vineyard's local metres)
+
+Three sources, each good at something different:
+
+  odometry  smooth and fine over short distances, but drifts (the tracks slip, especially
+            when turning on the spot: the real heading error can be ~10 % of the turn)
+  GPS       no drift, but noisy, and under the canopy (RTK float) off by tens of cm
+  the rows  inside an alley the row detector knows the sideways position and the heading
+            relative to the rows to about a centimetre / degree, and the route knows where
+            that alley is. That is the best heading source there is.
+
+How they're combined: the pose is the odometry pose moved by a correction (dx, dy, dyaw).
+Odometry moves the rover smoothly, and every GPS fix or row measurement nudges the correction
+a little towards what it says. Nothing here ever jumps.
+
+Until a heading is known (from the rows, or from driving straight with GPS), `heading_known`
+is False and the pose should not be used to steer.
+"""
+import math
+
+from vineyard_nav.geo import to_local, wrap
+
+
+class PoseEstimator:
+    def __init__(self, lat0, lon0, gps_gain=0.15, row_gain=0.3, gps_heading_dist=2.0, plain_gps_gain=0.005):
+        self.lat0, self.lon0 = lat0, lon0
+        self.gps_gain = gps_gain              # share of the GPS error corrected per RTK fix
+        self.plain_gps_gain = plain_gps_gain  # ... per fix without RTK (metre-level error)
+        self.row_gain = row_gain              # share of the row error corrected per scan
+        self.gps_heading_dist = gps_heading_dist
+        self.dx = self.dy = self.dyaw = 0.0   # correction: vineyard = rotate(dyaw) * odom + (dx, dy)
+        self.odom = None                      # last odometry pose (x, y, yaw)
+        self.has_position = False
+        self.heading_known = False
+        self._straight = None                 # (gps x, y, odom x, y, yaw) at the start of a straight
+
+    # ── the current estimate ──────────────────────────────────────────────────
+    def pose(self):
+        if self.odom is None:
+            return None
+        ox, oy, oyaw = self.odom
+        c, s = math.cos(self.dyaw), math.sin(self.dyaw)
+        return self.dx + c * ox - s * oy, self.dy + s * ox + c * oy, wrap(oyaw + self.dyaw)
+
+    def _shift(self, ex, ey, gain):
+        self.dx += gain * ex
+        self.dy += gain * ey
+
+    def _rotate_to(self, yaw):
+        """Change the heading correction so the pose has `yaw`, keeping its position."""
+        x, y, old = self.pose()
+        self.dyaw = wrap(self.dyaw + wrap(yaw - old))
+        nx, ny, _ = self.pose()
+        self.dx += x - nx
+        self.dy += y - ny
+
+    # ── inputs ────────────────────────────────────────────────────────────────
+    def update_odom(self, x, y, yaw):
+        self.odom = (x, y, yaw)
+
+    def update_gps(self, lat, lon, rtk=True):
+        """rtk: the fix is RTK (NavSatFix status GBAS_FIX). Without RTK the GPS can be a metre
+        off; the rows give a centimetre position at every row end and a turn is only a few
+        metres of odometry, so plain GPS only nudges the estimate very gently."""
+        if self.odom is None:
+            return
+        gx, gy = to_local(lat, lon, self.lat0, self.lon0)
+        x, y, yaw = self.pose()
+        if not self.has_position:
+            self._shift(gx - x, gy - y, 1.0)
+            self.has_position = True
+        else:
+            self._shift(gx - x, gy - y, self.gps_gain if rtk else self.plain_gps_gain)
+        if rtk:
+            self._gps_heading(gx, gy)
+
+    def _gps_heading(self, gx, gy):
+        """Driving straight: the direction of the GPS track is the heading (only used until a
+        better heading from the rows is available)."""
+        if self.heading_known:
+            self._straight = None
+            return
+        ox, oy, oyaw = self.odom
+        st = self._straight
+        if st is None or abs(wrap(oyaw - st[4])) > math.radians(3):
+            self._straight = (gx, gy, ox, oy, oyaw)        # (re)start a straight stretch
+            return
+        if math.hypot(ox - st[2], oy - st[3]) >= self.gps_heading_dist:
+            track = math.atan2(gy - st[1], gx - st[0])
+            moved = math.atan2(oy - st[3], ox - st[2])
+            backwards = abs(wrap(moved - oyaw)) > math.pi / 2
+            self._rotate_to(wrap(track + (math.pi if backwards else 0.0)) + wrap(oyaw - moved))
+            self.heading_known = True
+
+    def update_rows(self, alley_from, alley_to, offset, heading):
+        """In an alley: the row detector says the rover is `offset` m left of the alley centre
+        and points `heading` rad left of the rows. alley_from/to: (x, y) of the alley's centre
+        line in the driving direction (from the route)."""
+        if self.odom is None:
+            return
+        ax, ay = alley_from
+        ux, uy = alley_to[0] - ax, alley_to[1] - ay
+        n = math.hypot(ux, uy)
+        ux, uy = ux / n, uy / n
+        alley_yaw = math.atan2(uy, ux)
+        # heading: straight from the rows
+        target_yaw = wrap(alley_yaw + heading)
+        if not self.heading_known:
+            self._rotate_to(target_yaw)
+            self.heading_known = True
+        else:
+            x, y, yaw = self.pose()
+            self._rotate_to(wrap(yaw + self.row_gain * wrap(target_yaw - yaw)))
+        # sideways position: on the line `offset` left of the centre line
+        x, y, _ = self.pose()
+        lateral = -(x - ax) * uy + (y - ay) * ux           # current estimate, + = left
+        e = offset - lateral
+        self._shift(-uy * e, ux * e, self.row_gain if self.has_position else 1.0)
+        if not self.has_position:
+            # along the alley nothing is known yet: put it at the alley start
+            x, y, _ = self.pose()
+            along = (x - ax) * ux + (y - ay) * uy
+            self._shift(-along * ux, -along * uy, 1.0)
+            self.has_position = True

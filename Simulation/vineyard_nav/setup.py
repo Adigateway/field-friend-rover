@@ -22,6 +22,7 @@ setup(
             'plan_route = vineyard_nav.plan_route:main',
             'row_follower = vineyard_nav.row_follower_node:main',
             'follow_row = vineyard_nav.follow_row:main',
+            'drive_route = vineyard_nav.drive_route:main',
         ],
     },
 )

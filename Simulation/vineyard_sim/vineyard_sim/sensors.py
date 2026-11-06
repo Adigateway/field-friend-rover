@@ -45,6 +45,8 @@ class GpsModel:
                 self.quality = 'rtk_float'
             elif self.quality == 'rtk_float' and cover == 0.0 and rng.random() < self.recover_rate * dt:
                 self.quality = 'rtk_fixed'
+                # a regained RTK fix is centimetre-accurate at once: the float drift is gone
+                self.bias = [rng.gauss(0.0, GPS_ERROR['rtk_fixed'][1]) for _ in range(2)]
         sigma, bias_sigma, tau = GPS_ERROR[self.quality]
         if self.mode == 'single':
             sigma *= 1.0 + cover            # multipath under the leaves

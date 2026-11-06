@@ -15,6 +15,7 @@ import argparse
 import math
 import random
 
+from vineyard_nav.route import alley_position
 from vineyard_nav.row_detect import RowDetector, scan_to_points
 from vineyard_nav.row_follow import RowFollower
 
@@ -62,6 +63,72 @@ def run_alley(sim, follower, alley=0, max_time=400.0, dt=0.02,
         'time': round(sim.t, 1),
         'states': states,
     }
+
+
+def run_two_alleys(sim, obstacle=None, max_time=900.0, dt=0.02, alleys=2, follower_kw=None, turn_kw=None):
+    """Drive the first `alleys` alleys of the route (alley -> turn -> alley ...) with the
+    Mission, using only what the real rover has: raw odometry, GPS fixes and the LiDAR.
+    The simulator's true pose is only used for scoring.
+    obstacle: (out, r): an obstacle of radius r halfway between the end of alley 1 and the
+    start of alley 2, moved `out` m further out into the headland."""
+    from vineyard_nav.mission import Mission
+    from vineyard_nav.route import plan_route
+
+    world = sim.world
+    route = plan_route(world.spec, start=(sim.x, sim.y))
+    mission = Mission(world.spec, route, follower_kw, turn_kw, alleys=alleys)
+    legs = mission.legs
+    sim.on_gps = lambda lat, lon, q: mission.on_gps(lat, lon, rtk=q != 'single')
+    if obstacle:
+        a, b, g = legs[0]['from'], legs[0]['to'], legs[1]['from']
+        L = math.hypot(b['x'] - a['x'], b['y'] - a['y'])
+        ux, uy = (b['x'] - a['x']) / L, (b['y'] - a['y']) / L
+        mx, my = (b['x'] + g['x']) / 2, (b['y'] + g['y']) / 2
+        sim.world.add(mx + obstacle[0] * ux, my + obstacle[0] * uy, obstacle[1], 'obstacle')
+
+    lidar = sim.lidar
+    last_scan_t = None
+    result = {'phases': [], 'turn_time': None, 'pose_error_at_turn_end': None}
+    phase, t_phase = mission.phase, sim.t
+    alley_errors = []
+    while sim.t < max_time and mission.phase not in ('done', 'failed'):
+        sim.step(dt)
+        mission.on_odom(sim.odom.x, sim.odom.y, sim.odom.yaw)
+        if mission.phase == 'alley' and mission.leg_i >= 1:      # score alleys after a turn
+            along, lateral, row_len = alley_position(legs[mission.leg_i], sim.x, sim.y)
+            if 2.0 <= along <= row_len - 2.0:
+                alley_errors.append(abs(lateral))
+        if not sim.last_scan or sim.last_scan['t'] == last_scan_t:
+            continue
+        last_scan_t = sim.last_scan['t']
+        pts = scan_to_points(sim.last_scan['ranges'], lidar.angle_min, lidar.increment, lidar.mount_x)
+        turn = mission.turn
+        v, w = mission.on_scan(pts, sim.t)
+        sim.set_cmd(v, w, 'mission')
+        if mission.phase != phase:                               # a phase ended
+            if phase == 'alley':
+                state = mission.follower.state if mission.phase != 'failed' or not mission.reason \
+                    else mission.reason.split(': ')[-1]
+                result['phases'].append((f'alley {mission.leg_i + 1 - (mission.phase == "alley")}',
+                                         'row_end' if mission.phase in ('turn', 'done') else state,
+                                         round(sim.t - t_phase, 1)))
+            elif phase == 'turn':
+                result['phases'].append(('turn', turn.state, round(sim.t - t_phase, 1)))
+                result['turn_time'] = round(sim.t - t_phase, 1)
+                ex, ey, eyaw = mission.est.pose()
+                result['pose_error_at_turn_end'] = (round(math.hypot(ex - sim.x, ey - sim.y), 3),
+                                                    round(math.degrees(abs(math.atan2(math.sin(eyaw - sim.yaw), math.cos(eyaw - sim.yaw)))), 1))
+                result['heading_error_at_turn_end'] = round(math.degrees(abs(math.atan2(
+                    math.sin(sim.yaw - turn.goal_yaw), math.cos(sim.yaw - turn.goal_yaw)))), 1)
+                result['align_source'] = turn.align_source
+            phase, t_phase = mission.phase, sim.t
+    result['completed'] = mission.phase == 'done'
+    result['events'] = mission.log
+    result['collisions'] = sim.collisions
+    result['last_collision'] = sim.last_collision
+    result['alley2_max_error'] = round(max(alley_errors), 3) if alley_errors else None
+    result['time'] = round(sim.t, 1)
+    return result
 
 
 def make_sim(seed, rows=4, length=40.0, gps='rtk', offset=0.0, angle=0.0, layout=None):

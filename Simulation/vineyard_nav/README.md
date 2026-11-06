@@ -8,9 +8,9 @@ Autonomous driving through the whole vineyard. It's built step by step against t
 | 1 | Simulator | done (`vineyard_sim`) |
 | 2 | Row map + route: record the rows, plan the alley-by-alley route | done |
 | 3 | Row following from the LiDAR | done |
-| 4 | **Obstacle stop in the alley** | **done** |
-| 5 | Headland turn with A* around obstacles | next |
-| 6 | Mission manager (switches modes until every alley is done) | |
+| 4 | Obstacle stop in the alley | done |
+| 5 | **Headland turn with A* around obstacles** | **done** |
+| 6 | Mission manager on ROS (switches modes until every alley is done) | next (the logic is in `mission.py`) |
 
 ## Step 2: the route
 
@@ -193,6 +193,93 @@ Watch it: start `follow_row` (above) and click in the alley in front of the rove
 obstacle. The red box is the stop zone, the orange dashed one the slow zone, and red dots are
 what it takes for an obstacle. Shift+click removes the obstacle and the rover drives on.
 
+## Step 5: the headland turn
+
+At a row end the rover has to get into the next alley. In the open headland there are no
+rows beside it to steer by, so it needs four things.
+
+**1. Know where it is (`localization.py`).** It combines three sources:
+
+| Source | Good at | Weak at |
+|---|---|---|
+| Wheel odometry | smooth, fine over short distances | drifts; tracks skid when turning on the spot (about 8 %, so 14° over a 180° turn) |
+| GPS | no drift; RTK is ~2 cm in the open | under the canopy (RTK float) tens of cm off; without RTK about 1 m |
+| The rows | in an alley: sideways position and heading to ~1 cm / 1° | only between the rows |
+
+Odometry moves the estimate, and every GPS fix or row measurement nudges it a little towards
+what it says. Plain (non-RTK) GPS only nudges it very gently: the rows give a centimetre
+position at every row end, and a turn is only a few metres of odometry.
+
+**2. Map the headland (`grid_planner.py`).** It uses a grid of 10 cm squares, with the vine
+rows from the vineyard file plus everything the LiDAR saw in the last 3 s (posts, anchors, a
+person, a tractor).
+
+- Squares closer than 0.5 m to anything are forbidden, because the rover is 0.6 m wide and
+  pivots on the spot.
+- Squares up to 1 m away cost extra, so paths keep a comfortable distance.
+
+**3. Plan with A\*.** It searches outward from the rover and always expands the square with the
+lowest "cost so far + straight-line distance still to go". That finds the cheapest path
+without trying everything, in about 10 ms. The zig-zag grid path is then straightened into a
+few line segments.
+
+**4. Drive it (`headland.py`).**
+
+- Turn on the spot to face the path, then follow it with pure pursuit.
+- Re-plan every second with fresh LiDAR data, or at once if something new blocks the path.
+- With no path at all (someone standing on the alley entry), it waits and keeps re-planning,
+  and gives up after 60 s.
+
+**5. Line up with the new alley: "stop and look".** After a 180° turn the odometry heading can
+be 10–20° off, because the tracks skid. So:
+
+1. turn by the estimate;
+2. stand still and measure the angle to the rows ahead with a fresh row detector;
+3. turn by exactly that angle;
+4. look again, until it's within 4°.
+
+Measuring only while standing still keeps the detector reliable.
+
+**Guards** (these come from failures seen in testing):
+
+- The rows only correct the position while the rover is really between them. A tractor right
+  behind a row end looked like "more row" and once turned the heading estimate 45°.
+- The row end is taken from the LiDAR **or** the position (0.8 m past the row ends),
+  whichever comes first.
+
+### Results in the simulator
+
+Alley 1 → turn → alley 2, rows of 15 m, 8 runs per scenario:
+
+| Scenario | Completed, no contact | Turn time | Heading into the new alley |
+|---|---|---|---|
+| Open headland, RTK | 8/8 | 16–21 s | 3–4° |
+| Box on the direct path, RTK | 8/8 | 19–24 s | 0–1° |
+| Tractor in the headland, RTK | 8/8 | 17–21 s | 2–4° |
+| Open headland, **no RTK** (plain GPS) | 8/8 | 16–20 s | 2–4° |
+| Box on the path, **no RTK** | 8/8 | 20–32 s | 0–3° |
+
+Live in the viewer: 3 alleys and 2 turns in one go. It waited while someone stood on the next
+alley's entry, drove on once they left, and went around a box at the other end. No contact.
+Odometry alone would have been 1.1 m off by the end.
+
+Bug found along the way: the simulator's GPS kept its RTK-float drift after getting the fix
+back. A real RTK fix is centimetre-accurate at once; fixed in `vineyard_sim/sensors.py`.
+
+### Watch it (laptop)
+
+```bash
+cd Simulation/vineyard_sim && python3 -m vineyard_sim.standalone --rows 5 --length 15   # terminal 1
+cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route --alleys 3            # terminal 2
+```
+
+The viewer shows the route (green), the planned headland path (orange, labelled with the
+turn state) and the rover's own position estimate (purple dot). Click in the headland to drop
+obstacles in its way.
+
+`mission.py` holds the whole loop (alley → turn → alley …) as plain Python. Step 6 puts it on
+ROS, with progress reporting and what to do when something fails.
+
 ## Files
 
 ```
@@ -205,10 +292,15 @@ vineyard_nav/
   row_detect.py    LiDAR scan -> the two row lines (offset, heading)
   row_follow.py    pure pursuit along the alley centre, row end / lost / blocked detection
   obstacle.py      obstacle in the rover's path: slow down, stop, wait, give up
+  localization.py  position + heading from odometry, GPS and the rows
+  grid_planner.py  headland map (10 cm grid) and A*
+  headland.py      the headland turn: map, plan, drive, line up with the next alley
+  mission.py       alley -> turn -> alley ... for the whole route
+  drive_route.py   watch the rover drive the route in the simulator (laptop)
   row_follower_node.py  ROS node for row following
   follow_row.py    watch the follower drive the simulator (laptop)
   evaluate.py      score the follower in the simulator, faster than real time
-test/test_route.py, test/test_row_follow.py, test/test_obstacle.py
+test/test_route.py, test/test_row_follow.py, test/test_obstacle.py, test/test_headland.py
 ```
 
 ## Tests
