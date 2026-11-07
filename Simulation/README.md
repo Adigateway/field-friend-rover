@@ -23,6 +23,7 @@ runs and is tested on a laptop without ROS.
 | 4 | Stop for obstacles in the alley | done |
 | 5 | Turn at the row ends, with A* around obstacles | done |
 | 6 | Mission manager: run the whole route by itself (on ROS) | done |
+| 7 | Blocked in an alley: go around with A* (asks you) or skip the alley | done |
 
 ## Quick start (laptop)
 
@@ -66,7 +67,7 @@ them is tested in the simulator.
 
 ## Where we are (2026-11-07)
 
-Steps 1–6 are built and tested in the simulator: full-size vineyards with and without RTK, with
+Steps 1–7 are built and tested in the simulator: full-size vineyards with and without RTK, with
 people and boxes in the way, starting anywhere. Next:
 
 1. **First test on ROS** in the Docker container: `sim.launch.py` + `mission.launch.py`. None of

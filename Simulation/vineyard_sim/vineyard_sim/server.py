@@ -6,6 +6,9 @@ Small HTTP server for the browser viewer (standard library only).
   GET  /state            rover, sensors, collisions (polled ~10 times a second)
   GET  /spec             the vineyard file (rows as GPS A/B points), e.g. for the route planner
   GET  /overlays         extra drawings from navigation code (re-fetched when overlay_version changes)
+  POST /operator         {"answer": ".."}  the operator's answer to a question shown by navigation
+                         code (an overlay with "question": {"text", "options"}); it reads it from
+                         /state -> "operator": {"id", "answer"}
   POST /cmd              {"v": m/s, "w": rad/s, "source": ".."}   drive (same limits as /cmd_vel)
   POST /obstacle         {"x": .., "y": .., "r": ..}   add an obstacle
   POST /obstacle/remove  {"x": .., "y": ..}             remove the nearest obstacle
@@ -30,6 +33,7 @@ class SimServer:
         self.lock = lock
         self.overlays = {}
         self.overlay_version = 0
+        self.operator = {'id': 0, 'answer': None}
         handler = type('Handler', (_Handler,), {'srv': self})
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
@@ -70,6 +74,7 @@ class _Handler(BaseHTTPRequestHandler):
             with lock:
                 state = sim.state()
             state['overlay_version'] = self.srv.overlay_version
+            state['operator'] = self.srv.operator
             self._send(200, state)
         elif path == '/spec':
             self._send(200, sim.world.spec)
@@ -87,6 +92,9 @@ class _Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError):
             return self._send(400, {'error': 'bad JSON'})
         path = self.path.split('?')[0]
+        if path == '/operator':
+            self.srv.operator = {'id': self.srv.operator['id'] + 1, 'answer': str(body.get('answer'))}
+            return self._send(200, {'ok': True})
         if path.startswith('/overlay/'):
             name = path[len('/overlay/'):]
             if body is None:

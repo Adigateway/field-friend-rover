@@ -10,7 +10,8 @@ Autonomous driving through the whole vineyard. It's built step by step against t
 | 3 | Row following from the LiDAR | done |
 | 4 | Obstacle stop in the alley | done |
 | 5 | Headland turn with A* around obstacles | done |
-| 6 | **Mission manager: the whole vineyard by itself, on ROS** | **done** |
+| 6 | Mission manager: the whole vineyard by itself, on ROS | done |
+| 7 | **Blocked in an alley: go around with A\* (asks the operator), or skip the alley** | **done** |
 
 ## Step 2: the route
 
@@ -380,6 +381,67 @@ Live in the viewer (5 rows, 4 alleys): ALLEY 1 → TURN → ALLEY 2 → TURN →
 person, drove on when they left) → TURN → ALLEY 4 → DONE. It went around a box in a headland,
 with no contact over 80 m. Odometry alone would have been 14 m off by the end.
 
+## Step 7: blocked in an alley: go around with A* (asks the operator)
+
+Before this step, the rover in an alley could only stop in front of an obstacle and wait.
+Now, after waiting 2 s, it runs **A\* inside the alley**: rows from the vineyard file plus
+the last 3 s of LiDAR points, with tight margins (rover half width 0.3 m + 10 cm). Then it
+**asks the operator**:
+
+| A* result | Question | Answers |
+|---|---|---|
+| a way around was found (e.g. a branch or box near the edge) | "go around?" (the path is drawn dashed) | **Go around** · Skip this alley · Wait |
+| no way around (something in the middle) | "skip this alley?" | **Skip this alley** · Wait |
+
+- **Go around** (mode `detour`): it drives the A\* path slowly (0.15 m/s) to the centre line
+  about 1.2 m behind the obstacle, lines up with the rows, and follows the alley again.
+- **Skip** (mode `exit`): it turns round on the spot and follows the rows back out (row
+  following plus the obstacle stop). It does the other alleys, nearest end first, and comes back
+  to the skipped alley at the end. If it's still blocked then, the alley is left out and
+  reported (`skipped`).
+- **Wait:** it asks again after 30 s.
+- If the obstacle goes away by itself while it's asking, the question is dropped and it drives on.
+- While a question is open the rover never gives up: the operator decides.
+
+`detour` setting: `ask` (default), `auto` (go around if possible, else skip, without asking),
+or `off` (only wait, the step 4 behaviour).
+
+**Answering.** In the simulator viewer, a card with buttons appears at the bottom of the map.
+On ROS:
+
+```bash
+ros2 topic echo /mission/status                                   # "question": {...}
+ros2 service call /mission/detour std_srvs/srv/Trigger            # go around
+ros2 service call /mission/skip   std_srvs/srv/Trigger
+ros2 service call /mission/wait   std_srvs/srv/Trigger
+```
+
+### Results in the simulator
+
+The obstacle sits 7 m into alley 1, at a range of distances from the centre and sizes, on both
+sides, with and without RTK (`detour='auto'`):
+
+| Obstacle | Result |
+|---|---|
+| 0.30–0.45 m from the centre, radius 0.1–0.2 m (either side) | went around, 16/16, no contact |
+| 0.25 m from the centre, radius 0.1 m | went around, 2/2 |
+| 0.25 m from the centre, radius 0.2 m (only a few cm spare) | 1/2: once the safety bubble refused to squeeze through, so it skipped, came back, and then stopped and asked for help. No contact. |
+| in the middle (no way past) | skip; done at the end once cleared, otherwise left out and reported |
+
+Tests (`test/test_detour.py`): go around when the operator says so (both sides, also without
+RTK), skip and come back, still blocked so it's left out, wait and it goes away, nobody
+answers (it keeps waiting, doesn't fail), `off` (the old behaviour), and `auto`. A full
+vineyard with people and boxes still finishes 7/7: it asks, then drives on when the person
+leaves.
+
+Live in the viewer: blocked at an obstacle near the edge of alley 1, the question card
+appeared with the dashed A\* path. "Go around" was clicked, and 20 s later it was back on the
+centre line behind the obstacle and finished the route. No contact.
+
+**Try it.** Start `drive_route` (above) and click **near the edge** of an alley in front of the
+rover (about 30–45 cm from the centre) to drop an obstacle. To see "skip", click in the
+**middle** of the alley.
+
 ## Files
 
 ```
@@ -395,7 +457,7 @@ vineyard_nav/
   localization.py  position + heading from odometry, GPS and the rows
   grid_planner.py  headland map (10 cm grid) and A*
   headland.py      the headland turn: map, plan, drive, line up with the next alley
-  mission.py       the modes: start, calibrate, approach, alley, turn, done / failed
+  mission.py       the modes: start, calibrate, approach, alley, turn, detour, exit, done / failed
   runner.py        start / pause / resume / stop, e-stop, sensor timeouts (used by the ROS node)
   mission_node.py  ROS node: the whole mission on the rover
   drive_route.py   watch the whole mission in the simulator (laptop)
@@ -404,7 +466,7 @@ launch/mission.launch.py
   follow_row.py    watch the follower drive the simulator (laptop)
   evaluate.py      score the follower in the simulator, faster than real time
 test/test_route.py, test/test_row_follow.py, test/test_obstacle.py, test/test_headland.py,
-test/test_mission.py
+test/test_mission.py, test/test_detour.py
 ```
 
 ## Tests

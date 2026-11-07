@@ -19,6 +19,17 @@ Step 6: driving the whole route: switching between the modes until every alley i
              of a turn off to one side, with an end post or anchor ahead): back to 'approach'
              to reach the alley entry again with A*
   turn       A* through the headland to the next alley's entry, line up with its rows
+  detour     blocked in an alley: A* around the obstacle inside the alley (tight margins),
+             back onto the centre line behind it, then 'alley' again
+  exit       skipping a blocked alley: turn round on the spot and follow the rows back out;
+             the remaining alleys are re-ordered from there and the skipped one is tried again
+             at the end (if it's still blocked then, it's left out and reported)
+
+When blocked in an alley for `ask_after` s, it plans a detour with A* and (detour='ask', the
+default) asks the operator: 'detour' if a path was found, 'skip' the alley, or 'wait'. The
+question is in status(); answer with answer('detour' | 'skip' | 'wait'). If the obstacle goes
+away meanwhile, the question is dropped and it simply drives on. detour='auto' decides by
+itself (go around if possible, else skip), detour='off' only waits (step 4 behaviour).
   done       every alley driven
   failed     lost the rows / blocked too long / no way through the headland. retry() picks
              up the same alley or turn again (e.g. after a person cleared the way)
@@ -28,11 +39,12 @@ Feed it the sensors; on_scan returns the (v, w) command:
     m.on_odom(x, y, yaw); m.on_gps(lat, lon, rtk); v, w = m.on_scan(points, t)
 """
 import math
+from collections import deque
 
 from vineyard_nav.geo import wrap
 from vineyard_nav.headland import HeadlandTurn
 from vineyard_nav.localization import PoseEstimator
-from vineyard_nav.route import alley_position
+from vineyard_nav.route import alley_position, reorder_legs, reverse_leg
 from vineyard_nav.row_detect import RowDetector
 from vineyard_nav.row_follow import RowFollower
 from vineyard_nav.vineyard_file import rows_local
@@ -46,9 +58,17 @@ CALIBRATE = {
     'max_distance': 15.0,   # m of driving before giving up
 }
 
+# A* inside an alley: tight margins (rover half width 0.3 m + 10 cm), slow
+DETOUR = {
+    'hard_radius': 0.4, 'soft_radius': 0.7, 'smooth_clearance': 0.42, 'half_width': 0.3,
+    'bubble': 0.3, 'speed': 0.15, 'margin': 2.0, 'unstick_after': 3.0, 'give_up_after': 20.0,
+}
+OBSTACLE_DEPTH = 0.6    # m: assumed depth of an obstacle (the LiDAR only sees its front)
+
 
 class Mission:
-    def __init__(self, spec, route, follower_kw=None, turn_kw=None, alleys=None, reapproach_after=4.0):
+    def __init__(self, spec, route, follower_kw=None, turn_kw=None, alleys=None, reapproach_after=4.0,
+                 detour='ask', ask_after=2.0):
         """alleys: drive only the first N alleys of the route (None = all)."""
         self.route = route
         self.legs = [leg for leg in route['legs'] if leg['type'] == 'alley']
@@ -58,8 +78,17 @@ class Mission:
         self.rows = [r[1:] for r in rows_local(spec)]
         self.est = PoseEstimator(spec['origin']['lat'], spec['origin']['lon'])
         self.follower = RowFollower(RowDetector(), **(follower_kw or {}))
+        self.follower_give_up = self.follower.p['give_up_after']
         self.turn_kw = turn_kw or {}
         self.reapproach_after = reapproach_after
+        self.detour_mode = detour
+        self.ask_after = ask_after
+        self.question = None          # pending operator question, see status()
+        self.no_ask_until = -1e9
+        self.recent = deque()         # (t, LiDAR points in vineyard metres), last few seconds in the alley
+        self.skips = {}               # alley id -> times skipped
+        self.skipped = []             # alleys given up for good (blocked twice)
+        self.exit_leg = None
         self.turn = None
         self.leg_i = 0
         self.phase = 'start'
@@ -85,7 +114,8 @@ class Mission:
     def on_scan(self, points, t):
         self.t = t
         handler = {'start': self._start, 'calibrate': self._calibrate, 'approach': self._turn,
-                   'alley': self._alley, 'turn': self._turn}.get(self.phase)
+                   'alley': self._alley, 'turn': self._turn, 'detour': self._detour,
+                   'exit': self._exit}.get(self.phase)
         return handler(points, t) if handler else (0.0, 0.0)
 
     # ── helpers ───────────────────────────────────────────────────────────────
@@ -116,8 +146,11 @@ class Mission:
         if self.phase != 'failed':
             return False
         self.phase, self.reason = self.failed_phase, None
-        if self.phase == 'alley':
+        if self.phase in ('alley', 'detour'):
+            self.phase = 'alley'
             self.follower.reset()
+        elif self.phase == 'exit':
+            self._start_exit(self.exit_leg)
         elif self.phase in ('turn', 'approach'):
             leg = self.legs[self.leg_i + 1] if self.phase == 'turn' else self.legs[self.leg_i]
             self.turn = self._new_turn(leg)
@@ -172,6 +205,7 @@ class Mission:
         leg = self.legs[self.leg_i]
         v, w = f.step(points, t, self.odom)
         e = f.estimate
+        self._remember(points, t)
         along = row_len = None
         if est.has_position:
             along, _, row_len = alley_position(leg, *est.pose()[:2], self.headland_offset)
@@ -192,6 +226,9 @@ class Mission:
         if (along is not None and est.heading_known and along >= row_len + 0.8
                 and f.state not in ('lost', 'stuck')):
             f.state = 'row_end'
+        out = self._blocked_in_alley(leg, along, row_len, t)
+        if out is not None:
+            return out
         if f.state in ('lost', 'stuck'):
             what = 'lost the rows' if f.state == 'lost' else 'blocked by an obstacle too long'
             return self._fail(t, f'alley {leg["alley"]}: {what}')
@@ -201,7 +238,8 @@ class Mission:
         self._event(t, f'alley {leg["alley"]} done')
         if self.leg_i + 1 >= len(self.legs):
             self.phase = 'done'
-            self._event(t, f'route done: {self.alleys_done} alleys')
+            self._event(t, f'route done: {self.alleys_done} alleys'
+                           + (f', skipped (blocked): {self.skipped}' if self.skipped else ''))
             return 0.0, 0.0
         nxt = self.legs[self.leg_i + 1]
         self.turn = self._new_turn(nxt)
@@ -232,6 +270,143 @@ class Mission:
         lo = self.headland_offset + row_len - ahead if ahead < 5.5 else -1e9
         self.est.constrain_along(self._xy(leg['from']), self._xy(leg['to']), lo, hi)
 
+    # ── blocked in an alley: detour / skip / wait ─────────────────────────────
+    def _remember(self, points, t):
+        if not (self.est.has_position and self.est.heading_known):
+            return
+        x, y, yaw = self.est.pose()
+        c, s = math.cos(yaw), math.sin(yaw)
+        self.recent.append((t, [(x + c * px - s * py, y + s * px + c * py)
+                                for px, py in points if math.hypot(px, py) <= 6.0]))
+        while self.recent and t - self.recent[0][0] > 3.0:
+            self.recent.popleft()
+
+    def _plan_detour(self, leg, along, row_len, t):
+        """A* from here to the alley centre line just behind the obstacle. Returns the turn
+        object (with its path, or path None if there is no way through)."""
+        ob = self.follower.obstacles
+        dist = ob.distance if ob.distance is not None else ob.p['stop_distance']
+        goal_along = min(along + ob.p['front'] + dist + OBSTACLE_DEPTH + 1.2, row_len - 0.5)
+        (ax, ay), (bx, by) = self._xy(leg['from']), self._xy(leg['to'])
+        n = math.hypot(bx - ax, by - ay)
+        ux, uy = (bx - ax) / n, (by - ay) / n
+        s = self.headland_offset + goal_along
+        goal = (ax + s * ux, ay + s * uy)
+        turn = HeadlandTurn(self.rows, goal, math.atan2(uy, ux), scans=list(self.recent),
+                            **dict(self.turn_kw, **DETOUR))
+        turn.plan_now(self.est.pose(), t)
+        return turn
+
+    def _blocked_in_alley(self, leg, along, row_len, t):
+        f = self.follower
+        if f.state != 'blocked':
+            if self.question:                                  # it went away by itself
+                self._event(t, 'the way is clear again: driving on')
+                self.question = None
+            f.p['give_up_after'] = self._give_up
+            return None
+        if (self.detour_mode == 'off' or along is None or along < 0.3 or not self.est.heading_known
+                or f.obstacles.blocked_for(t) < self.ask_after or t < self.no_ask_until):
+            return None
+        if self.question is None:
+            turn = self._plan_detour(leg, along, row_len, t)
+            kind = 'detour' if turn.path else 'skip'
+            self.question = {'kind': kind, 'alley': leg['alley'], 't': round(t, 1), '_turn': turn,
+                             'path': turn.path,
+                             'text': (f'Blocked in alley {leg["alley"]}. A* found a way around: go around?'
+                                      if turn.path else
+                                      f'Blocked in alley {leg["alley"]} and there is no way around. '
+                                      'Skip this alley (come back at the end)?'),
+                             'options': (['detour', 'skip', 'wait'] if turn.path else ['skip', 'wait'])}
+            f.p['give_up_after'] = float('inf')                # the operator decides now
+            self._event(t, self.question['text'])
+            if self.detour_mode == 'auto':
+                return self.answer(kind)
+        return 0.0, 0.0
+
+    @property
+    def _give_up(self):
+        return self.follower_give_up
+
+    def answer(self, choice):
+        """The operator's answer to the pending question: 'detour', 'skip' or 'wait'."""
+        q = self.question
+        if q is None or choice not in q['options']:
+            return False
+        self.question = None
+        self.follower.p['give_up_after'] = self._give_up
+        leg = self.legs[self.leg_i]
+        if choice == 'detour':
+            self.turn = q['_turn']
+            self.phase = 'detour'
+            self._event(self.t, f'going around the obstacle in alley {leg["alley"]} (A*)')
+        elif choice == 'skip':
+            self.skips[leg['alley']] = self.skips.get(leg['alley'], 0) + 1
+            self._start_exit(leg)
+            self._event(self.t, f'skipping alley {leg["alley"]}: turning round and following the rows back out')
+        else:
+            self.no_ask_until = self.t + 30.0
+            self._event(self.t, 'waiting for the obstacle to go away')
+        return 0.0, 0.0
+
+    def _detour(self, points, t):
+        v, w = self.turn.step(points, t, self.est.pose())
+        if self.turn.state == 'done':
+            self._enter_alley(t, ', back on the centre line behind the obstacle')
+            return 0.0, 0.0
+        if self.turn.state == 'failed':
+            self._enter_alley(t, ': the detour did not work out')
+            return 0.0, 0.0
+        return v, w
+
+    def _start_exit(self, leg):
+        self.exit_leg = leg
+        self.exit_back = reverse_leg(leg)               # the same alley, driven back out
+        self.exit_turned = False
+        self.phase = 'exit'
+
+    def _exit(self, points, t):
+        """Turn round on the spot, then follow the rows back out (row follower, obstacle stop)."""
+        back = self.exit_back
+        (ax, ay), (bx, by) = self._xy(back['from']), self._xy(back['to'])
+        back_yaw = math.atan2(by - ay, bx - ax)
+        if not self.exit_turned:
+            err = wrap(back_yaw - self.est.pose()[2])
+            if abs(err) > math.radians(10):
+                return 0.0, math.copysign(min(0.5, max(0.15, abs(err))), err)
+            self.exit_turned = True
+            self.follower.reset()
+        f = self.follower
+        v, w = f.step(points, t, self.odom)
+        e = f.estimate
+        along, _, row_len = alley_position(back, *self.est.pose()[:2], self.headland_offset)
+        if e is not None and e.seen == 'both' and f.state == 'following' and 0.5 <= along <= row_len - 0.5:
+            self.est.update_rows((ax, ay), (bx, by), e.offset, e.heading)
+        if along >= row_len + 0.8:
+            f.state = 'row_end'
+        if f.state in ('lost', 'stuck'):
+            return self._fail(t, f'could not get back out of alley {self.exit_leg["alley"]} ({f.state})')
+        if f.state != 'row_end':
+            return v, w
+        # out: drive the rest from here, the skipped alley again at the end (once)
+        leg = self.exit_leg
+        x, y, _ = self.est.pose()
+        rest = reorder_legs(self.legs[self.leg_i + 1:], x, y)
+        if self.skips[leg['alley']] < 2:
+            rest.append(leg)
+        else:
+            self.skipped.append(leg['alley'])
+            self._event(t, f'alley {leg["alley"]} still blocked: leaving it out')
+        self.legs = self.legs[:self.leg_i] + rest
+        if self.leg_i >= len(self.legs):
+            self.phase = 'done'
+            self._event(t, f'route done: {self.alleys_done} alleys, skipped (blocked): {self.skipped}')
+            return 0.0, 0.0
+        self.turn = self._new_turn(self.legs[self.leg_i])
+        self.phase = 'approach'
+        self._event(t, f'out of alley {leg["alley"]}: on to alley {self.legs[self.leg_i]["alley"]} (A*)')
+        return 0.0, 0.0
+
     def _turn(self, points, t):
         if not self.est.has_position or not self.est.heading_known:
             return self._fail(t, 'no position for driving in the headland')
@@ -253,8 +428,14 @@ class Mission:
              'distance': round(self.distance, 1)}
         if self.phase == 'alley':
             d['follower'] = self.follower.status()
-        elif self.phase in ('turn', 'approach'):
+        elif self.phase in ('turn', 'approach', 'detour', 'exit'):
             d['turn'] = self.turn.state
+            if self.turn.path:
+                d['path'] = [[round(a, 2), round(b, 2)] for a, b in self.turn.path]
+        if self.question:
+            d['question'] = {k: v for k, v in self.question.items() if not k.startswith('_')}
+        if self.skipped:
+            d['skipped'] = self.skipped
         if self.reason:
             d['reason'] = self.reason
         p = self.est.pose()

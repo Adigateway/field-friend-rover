@@ -8,6 +8,9 @@ row following, obstacle stops and A* headland turns (see mission.py / runner.py)
   ros2 service call /mission/pause  std_srvs/srv/Trigger
   ros2 service call /mission/resume std_srvs/srv/Trigger     (also: retry after a failure)
   ros2 service call /mission/stop   std_srvs/srv/Trigger
+  ros2 service call /mission/detour std_srvs/srv/Trigger     blocked in an alley: go around (A*)
+  ros2 service call /mission/skip   std_srvs/srv/Trigger     ... skip this alley (back at the end)
+  ros2 service call /mission/wait   std_srvs/srv/Trigger     ... wait for it to go away
   ros2 topic echo /mission/status                              (JSON)
 
 Works the same against vineyard_sim's sim_node (ros2 launch vineyard_sim sim.launch.py) and
@@ -17,7 +20,8 @@ the real rover (fieldfriend.launch.py + a LiDAR on /scan).
               /fix (sensor_msgs/NavSatFix), /emergency_stop (std_msgs/Bool)
   publishes   /cmd_vel (geometry_msgs/Twist) while running, /mission/status (std_msgs/String, 2 Hz)
   parameters  vineyard (file name in /root/aditya_ws/vineyards or a path), alleys (0 = all),
-              outer (false), laser_x (0.3 m), autostart (false)
+              outer (false), laser_x (0.3 m), autostart (false),
+              detour ('ask' | 'auto' | 'off': when blocked in an alley)
 """
 import json
 import math
@@ -48,7 +52,8 @@ class MissionNode(Node):
         spec = vineyard_file.load(path)
         alleys = int(p('alleys', 0).value) or None
         self.laser_x = float(p('laser_x', 0.3).value)
-        self.runner = MissionRunner(spec, alleys=alleys, include_outer=bool(p('outer', False).value))
+        self.runner = MissionRunner(spec, alleys=alleys, include_outer=bool(p('outer', False).value),
+                                    detour=p('detour', 'ask').value)
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.status_pub = self.create_publisher(String, '/mission/status', 10)
         self.create_subscription(LaserScan, '/scan', self._on_scan, 10)
@@ -57,6 +62,8 @@ class MissionNode(Node):
         self.create_subscription(Bool, '/emergency_stop', self._on_estop, 10)
         for cmd in ('start', 'pause', 'resume', 'stop'):
             self.create_service(Trigger, f'/mission/{cmd}', self._service(cmd))
+        for choice in ('detour', 'skip', 'wait'):           # answers when blocked in an alley
+            self.create_service(Trigger, f'/mission/{choice}', self._answer(choice))
         self.create_timer(0.1, self._watchdog)
         self.create_timer(0.5, self._publish_status)
         self._last_events = 0
@@ -75,6 +82,14 @@ class MissionNode(Node):
                 self.cmd_pub.publish(Twist())
             response.success, response.message = ok, msg
             self.get_logger().info(f'/mission/{cmd}: {msg}')
+            return response
+        return handler
+
+    def _answer(self, choice):
+        def handler(request, response):
+            ok, msg = self.runner.answer(choice)
+            response.success, response.message = ok, msg
+            self.get_logger().info(f'/mission/{choice}: {msg}')
             return response
         return handler
 
@@ -120,7 +135,11 @@ class MissionNode(Node):
         if m is None:
             return
         for t, text in m.log[self._last_events:]:
-            (self.get_logger().warn if text.startswith('FAILED') else self.get_logger().info)(text)
+            (self.get_logger().warn if text.startswith(('FAILED', 'Blocked')) else self.get_logger().info)(text)
+            if text.startswith('Blocked'):
+                opts = m.question['options'] if m.question else []
+                self.get_logger().warn('Answer with: ' + ', '.join(
+                    f'ros2 service call /mission/{o} std_srvs/srv/Trigger' for o in opts))
         self._last_events = len(m.log)
 
     def _publish_status(self):

@@ -131,13 +131,13 @@ def run_two_alleys(sim, obstacle=None, max_time=900.0, dt=0.02, alleys=2, follow
     return result
 
 
-def run_mission(sim, alleys=None, include_outer=False, max_time=4000.0, dt=0.02, on_tick=None):
+def run_mission(sim, alleys=None, include_outer=False, max_time=4000.0, dt=0.02, on_tick=None, detour='ask'):
     """The whole route through the MissionRunner (what the ROS node runs), fed only with what the
     real rover has: raw odometry, GPS fixes (RTK or not), the LiDAR and the e-stop.
     on_tick(sim, runner) is called every scan, e.g. to drop obstacles or press the e-stop.
     Returns the mode sequence, collisions and how well it stayed centred in the alleys."""
     from vineyard_nav.runner import MissionRunner
-    runner = MissionRunner(sim.world.spec, alleys=alleys, include_outer=include_outer)
+    runner = MissionRunner(sim.world.spec, alleys=alleys, include_outer=include_outer, detour=detour)
     runner.start()
     sim.on_gps = lambda lat, lon, q: runner.on_gps(lat, lon, q == 'rtk_fixed', sim.t)
     runner._eval = {'modes': [], 'worst': 0.0}

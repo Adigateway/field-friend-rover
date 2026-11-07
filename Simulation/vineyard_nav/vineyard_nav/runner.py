@@ -12,6 +12,8 @@ States:
   failed       the Mission couldn't go on (reason in status); resume() retries that step
   stopped      stop() was called; start() begins a new mission
 
+Blocked in an alley: status()['question'] asks the operator; answer('detour' | 'skip' | 'wait').
+
 Safety: while running, if no LiDAR scan or no odometry arrived for `sensor_timeout` s, the
 command is zero (and status says why) until they're back. The e-stop always pauses, and
 driving only goes on after an explicit resume().
@@ -23,12 +25,13 @@ from vineyard_nav.route import plan_route
 
 class MissionRunner:
     def __init__(self, spec, alleys=None, include_outer=False, sensor_timeout=0.5,
-                 follower_kw=None, turn_kw=None):
+                 follower_kw=None, turn_kw=None, detour='ask'):
         self.spec = spec
         self.alleys = alleys
         self.include_outer = include_outer
         self.sensor_timeout = sensor_timeout
         self.follower_kw, self.turn_kw = follower_kw, turn_kw
+        self.detour = detour
         self.state = 'idle'
         self.mission = None
         self.route = None
@@ -71,6 +74,18 @@ class MissionRunner:
             return True, f'retrying: {self.mission.phase}'
         return False, f'nothing to resume ({self.state})'
 
+    def answer(self, choice):
+        """Operator's answer when the rover is blocked in an alley: 'detour' (go around with A*),
+        'skip' (leave this alley for the end) or 'wait'."""
+        m = self.mission
+        if m is None or m.question is None:
+            return False, 'no question pending'
+        options = m.question['options']
+        if choice not in options:
+            return False, f'"{choice}" is not possible now (options: {", ".join(options)})'
+        m.answer(choice)
+        return True, choice
+
     def stop(self):
         self.state = 'stopped'
         return True, 'stopped'
@@ -87,7 +102,8 @@ class MissionRunner:
             o = self.spec['origin']
             start = to_local(lat, lon, o['lat'], o['lon'])
             self.route = plan_route(self.spec, start=start, include_outer=self.include_outer)
-            self.mission = Mission(self.spec, self.route, self.follower_kw, self.turn_kw, self.alleys)
+            self.mission = Mission(self.spec, self.route, self.follower_kw, self.turn_kw, self.alleys,
+                                   detour=self.detour)
             self.mission.on_odom(*self.odom)
             self.state = 'running'
         if self.mission:

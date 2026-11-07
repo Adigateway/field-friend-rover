@@ -42,6 +42,10 @@
   .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
   .help { color: var(--muted); font-size: 12px; }
   kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  #ask { position: absolute; left: 12px; right: 12px; bottom: 36px; max-width: 460px; display: none;
+         padding: 12px 14px; border-radius: 10px; background: var(--panel); border: 2px solid var(--route2);
+         box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+  #ask p { margin: 0 0 8px; font-weight: 600; }
   #conn { position: absolute; left: 10px; top: 10px; padding: 3px 8px; border-radius: 6px;
           background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
   @media (max-width: 720px) {
@@ -52,7 +56,8 @@
 </head>
 <body>
 <div id="app">
-  <div id="map"><canvas id="c"></canvas><div id="conn">connecting…</div></div>
+  <div id="map"><canvas id="c"></canvas><div id="conn">connecting…</div>
+    <div id="ask"><p id="ask-text"></p><div id="ask-buttons"></div></div></div>
   <div id="side">
     <h1>Vineyard simulator</h1>
     <div class="sub" id="vname">–</div>
@@ -172,7 +177,7 @@
       if (s.world_version !== worldVersion) loadWorld();
       if (s.overlay_version !== overlayVersion) {
         overlayVersion = s.overlay_version;
-        fetch('/overlays').then(function (r) { return r.json(); }).then(function (o) { overlays = o; });
+        fetch('/overlays').then(function (r) { return r.json(); }).then(function (o) { overlays = o; showQuestion(); });
       }
       var last = path[path.length - 1];
       if (!last || Math.hypot(last[0] - s.truth.x, last[1] - s.truth.y) > 0.05) {
@@ -240,6 +245,28 @@
     ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-5, -5); ctx.lineTo(-5, 5); ctx.closePath();
     ctx.fillStyle = color; ctx.fill(); ctx.restore();
   }
+  // ── questions from the navigation code (e.g. "blocked: go around?") ────────
+  var LABELS = {detour: 'Go around (A*)', skip: 'Skip this alley', wait: 'Wait'};
+  var askedText = null, answered = null;
+  function showQuestion() {
+    var q = null;
+    Object.keys(overlays).forEach(function (k) { if (overlays[k] && overlays[k].question) q = overlays[k].question; });
+    var box = document.getElementById('ask');
+    if (!q || q.text === answered) { box.style.display = 'none'; askedText = null; if (!q) answered = null; return; }
+    if (q.text === askedText) return;
+    askedText = q.text;
+    document.getElementById('ask-text').textContent = q.text;
+    var btns = document.getElementById('ask-buttons'); btns.innerHTML = '';
+    q.options.forEach(function (opt, i) {
+      var b = document.createElement('button');
+      b.textContent = LABELS[opt] || opt;
+      if (i === 0) b.className = 'on';
+      b.onclick = function () { answered = q.text; box.style.display = 'none'; post('/operator', {answer: opt}); };
+      btns.appendChild(b);
+    });
+    box.style.display = 'block';
+  }
+
   function drawOverlays() {
     Object.keys(overlays).forEach(function (name) {
       var o = overlays[name] || {};

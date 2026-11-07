@@ -47,13 +47,15 @@ DEFAULTS = {
     'hard_radius': 0.5,      # m, see grid_planner
     'soft_radius': 1.0,
     'alley_width': 2.2,      # for the row detector used when aligning
+    'smooth_clearance': 0.6, # m: path smoothing keeps at least this far from everything
 }
 
 
 class HeadlandTurn:
-    def __init__(self, rows, goal, goal_yaw, **params):
+    def __init__(self, rows, goal, goal_yaw, scans=None, **params):
         """rows: [(ax, ay, bx, by)] vine rows in vineyard metres; goal: (x, y) entry point of
-        the next alley; goal_yaw: direction of that alley (rad)."""
+        the next alley; goal_yaw: direction of that alley (rad); scans: LiDAR points already
+        seen, [(t, [(x, y) in vineyard metres])], so the map starts with them."""
         unknown = set(params) - set(DEFAULTS)
         if unknown:
             raise TypeError(f'unknown headland parameters: {sorted(unknown)}')
@@ -62,7 +64,7 @@ class HeadlandTurn:
         self.rows = rows
         self.goal = goal
         self.goal_yaw = goal_yaw
-        self.scans = deque()         # (t, [(x, y) in vineyard metres])
+        self.scans = deque(scans or [])   # (t, [(x, y) in vineyard metres])
         self.path = None
         self.map = None
         self.state = 'planning'
@@ -80,13 +82,19 @@ class HeadlandTurn:
         m = p['margin']
         gx, gy = self.goal
         g = GridMap(min(start[0], gx) - m, min(start[1], gy) - m, max(start[0], gx) + m,
-                    max(start[1], gy) + m, hard_radius=p['hard_radius'], soft_radius=p['soft_radius'])
+                    max(start[1], gy) + m, hard_radius=p['hard_radius'], soft_radius=p['soft_radius'],
+                    smooth_clearance=p['smooth_clearance'])
         for ax, ay, bx, by in self.rows:
             g.add_segment(ax, ay, bx, by)
         for _, pts in self.scans:
             for x, y in pts:
                 g.add_point(x, y)
         return g
+
+    def plan_now(self, pose, t):
+        """Plan once without driving (e.g. to ask the operator first). Returns the path or None."""
+        self._plan(pose, t)
+        return self.path
 
     def _plan(self, pose, t):
         self.map = self._build_map(pose[:2])

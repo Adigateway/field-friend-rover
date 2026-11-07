@@ -221,3 +221,29 @@ def alley_position(leg, x, y, headland_offset=DEFAULTS['headland_offset']):
     along = (x - ax) * ux + (y - ay) * uy - headland_offset
     lateral = -(x - ax) * uy + (y - ay) * ux
     return along, lateral, n - 2 * headland_offset
+
+
+def reverse_leg(leg):
+    """The same alley leg driven the other way."""
+    out = dict(leg)
+    out['from'], out['to'] = leg['to'], leg['from']
+    out['direction'] = 'B->A' if leg.get('direction') == 'A->B' else 'A->B'
+    return out
+
+
+def reorder_legs(legs, x, y):
+    """Drive the given alley legs starting from (x, y): always go to the nearest free alley end
+    next, and drive that alley from there (used after skipping a blocked alley)."""
+    todo, out = list(legs), []
+    while todo:
+        best = None
+        for leg in todo:
+            for cand in (leg, reverse_leg(leg)):
+                d = math.hypot(cand['from']['x'] - x, cand['from']['y'] - y)
+                if best is None or d < best[0]:
+                    best = (d, leg, cand)
+        _, leg, cand = best
+        todo.remove(leg)
+        out.append(cand)
+        x, y = cand['to']['x'], cand['to']['y']
+    return out

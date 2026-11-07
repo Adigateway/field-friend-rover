@@ -7,6 +7,10 @@ alley, ... (laptop, no ROS).
   terminal 2:  cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route            (all alleys)
                cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route --alleys 2
 
+When the rover is blocked in an alley, the viewer asks you: go around (A*, the planned path
+is drawn dashed), skip the alley, or wait. Try an obstacle near the edge of an alley (A*
+finds a way past) and one in the middle (no way past: skip).
+
 It runs the same MissionRunner as the ROS node and uses only what the real rover has: the
 raw odometry, the GPS fixes, the LiDAR scan and the e-stop (Space in the viewer pauses it;
 press Space again to release and it continues). The route is planned from the vineyard file
@@ -39,12 +43,19 @@ def mode_label(runner):
     if runner.state != 'running' or m is None:
         return runner.state.upper() + (f' ({runner.pause_reason})' if runner.state == 'paused' else '')
     n = len(m.legs)
+    alley = m.legs[min(m.leg_i, n - 1)]['alley']
+    if m.question:
+        return f'ALLEY {alley} · BLOCKED · waiting for your answer'
     if m.phase == 'alley':
-        return f'ALLEY {m.leg_i + 1}/{n} · {m.follower.state}'
+        return f'ALLEY {alley} ({m.leg_i + 1}/{n}) · {m.follower.state}'
     if m.phase == 'turn':
-        return f'TURN → alley {m.leg_i + 2}/{n} (A*) · {m.turn.state}'
+        return f'TURN → alley {m.legs[m.leg_i + 1]["alley"]} (A*) · {m.turn.state}'
     if m.phase == 'approach':
-        return f'TO ALLEY 1 (A*) · {m.turn.state}'
+        return f'TO ALLEY {alley} (A*) · {m.turn.state}'
+    if m.phase == 'detour':
+        return f'ALLEY {alley} · GOING AROUND (A*) · {m.turn.state}'
+    if m.phase == 'exit':
+        return f'ALLEY {alley} · SKIPPING: driving back out'
     return m.phase.upper()
 
 
@@ -53,7 +64,12 @@ def overlay(runner, scan_pose):
     out = {'lines': [], 'points': []}
     if mission is None:
         return out
-    if mission.phase == 'turn' and mission.turn.path:
+    if mission.question:
+        out['question'] = {'text': mission.question['text'], 'options': mission.question['options']}
+        if mission.question['path']:
+            out['lines'].append({'points': [list(p) for p in mission.question['path']], 'color': 'route2',
+                                 'width': 3, 'dash': [6, 4], 'arrow': True})
+    if mission.phase in ('turn', 'approach', 'detour') and mission.turn.path:
         out['lines'].append({'points': [list(p) for p in mission.turn.path], 'color': 'route2',
                              'width': 3, 'arrow': True})
         g = mission.turn.goal
@@ -87,6 +103,7 @@ def main():
     runner.start()
     print('Mission started, waiting for GPS. Ctrl+C to stop.')
     last_scan = last_gps = None
+    last_op = http(args.sim + '/state').get('operator', {}).get('id', 0)
     shown, shown_route, last_label = 0, False, None
     try:
         while runner.state not in ('done', 'failed', 'stopped'):
@@ -95,6 +112,11 @@ def main():
             o = state['odom_raw']
             runner.on_odom(o['x'], o['y'], o['yaw'], t)
             runner.on_estop(state['estop'], t)
+            op = state.get('operator')
+            if op and op['id'] != last_op:                 # a button in the viewer was clicked
+                last_op = op['id']
+                ok, msg = runner.answer(op['answer'])
+                print(f'{t:7.1f} s  operator: {op["answer"]} -> {msg}')
             if runner.state == 'paused' and runner.pause_reason == 'e-stop' and not state['estop']:
                 runner.resume()                       # in the demo: releasing Space continues
             g = state.get('gps')

@@ -18,8 +18,9 @@ def generate_launch_description():
             DeclareLaunchArgument('alleys', default_value='0'),
             DeclareLaunchArgument('outer', default_value='false'),
             DeclareLaunchArgument('laser_x', default_value='0.3'),
-            DeclareLaunchArgument('autostart', default_value='false')]
+            DeclareLaunchArgument('autostart', default_value='false'),
+            DeclareLaunchArgument('detour', default_value='ask')]
     mission = Node(package='vineyard_nav', executable='mission', name='vineyard_mission', output='screen',
                    parameters=[{k: LaunchConfiguration(k) for k in
-                                ('vineyard', 'alleys', 'outer', 'laser_x', 'autostart')}])
+                                ('vineyard', 'alleys', 'outer', 'laser_x', 'autostart', 'detour')}])
     return LaunchDescription(args + [mission])

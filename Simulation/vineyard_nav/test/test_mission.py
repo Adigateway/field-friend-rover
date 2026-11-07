@@ -141,7 +141,7 @@ class WholeRouteTest(unittest.TestCase):
         (ax, ay), (ux, uy), _ = self.alley_frame(sim.world, 0)
         box = (ax + 6.0 * ux, ay + 6.0 * uy)
         sim.world.add(*box, 0.3, 'obstacle')                         # never moves on its own
-        r = self.run_mission(sim)
+        r = self.run_mission(sim, detour='off')     # (with 'ask' it waits for the operator instead)
         self.assertEqual(r['state'], 'failed')
         self.assertIn('blocked', r['reason'])
         # someone moves the box and presses resume: it must carry on and finish the route
