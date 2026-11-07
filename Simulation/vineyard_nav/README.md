@@ -10,7 +10,7 @@ Autonomous driving through the whole vineyard. It's built step by step against t
 | 3 | Row following from the LiDAR | done |
 | 4 | Obstacle stop in the alley | done |
 | 5 | Headland turn with A* around obstacles | done |
-| 6 | **Mission manager: the whole vineyard by itself, on ROS** | **done, one open issue without RTK** |
+| 6 | **Mission manager: the whole vineyard by itself, on ROS** | **done** |
 
 ## Step 2: the route
 
@@ -351,19 +351,30 @@ Full-size vineyards (8 rows × 40 m = 7 alleys, about 315 m and 19 min each), 3 
 
 | Scenario | Done, no contact, right mode sequence | Worst distance from centre |
 |---|---|---|
-| RTK, start in front of alley 1 | 3/3 | 4.9 cm |
-| Start anywhere, any heading | 3/3 | 4.8 cm |
-| People in 2 alleys + boxes in 2 headlands | 3/3 | 4.6 cm |
-| **No RTK (plain GPS)** | **2/3: OPEN ISSUE, see below** | 2.26 m in one run |
-| People + boxes, no RTK | 1/1 finished (run cut short) | 5.0 cm |
+| RTK, start in front of alley 1 | 3/3 | 5.1 cm |
+| No RTK (plain GPS) | 3/3 | 5.0 cm |
+| Start anywhere, any heading | 3/3 | 5.3 cm |
+| People in 2 alleys + boxes in 2 headlands | 3/3 | 5.0 cm |
+| People + boxes, no RTK | 3/3 | 4.9 cm |
 
-**Open issue (2026-11-06, still to fix):** without RTK, one run had a collision and got stuck
-in the last alley, and another drifted 2.26 m off the alley centre. This came up after the last
-change of step 6, which lets the rows correct the position at the alley *entry* as well (the
-`trusted` condition in `mission.py`, `_alley`). Before that change the same no-RTK runs were
-3/3. Next: reproduce with
-`PYTHONPATH=.:../vineyard_sim python3` → `run_mission(make_sim(1, rows=8, length=40.0, gps='single'))`,
-and probably narrow or undo that change.
+**Fixed on 2026-11-07: the open issue without RTK.** Without RTK, 1 of 3 full runs had collided
+with a guy-wire anchor, and another drifted into the neighbouring alley. The causes and fixes:
+
+1. **Nothing measured the position *along* the alley.** The rows only give the sideways
+   position and heading. Odometry drifts about 1% (0.4 m per 40 m alley), and plain GPS is a
+   metre off. After 6 alleys the rover started a turn about 1 m too early.
+   **Fix: the row ends are a landmark.** Near the end of an alley the LiDAR sees how far ahead
+   the rows still go. The last point is the end post or the anchor up to 1.2 m beyond it, so
+   the rover's along-alley position is known to within that range. The estimate is clamped
+   into it before every turn (`_row_end_landmark` in `mission.py`). If one row seems more than
+   1.5 m longer than the other, something (a tractor) stands there, so the shorter one is used.
+2. **Plain GPS pulled the estimate while the rover was standing still.** Even "gentle" nudges
+   add up to the full GPS error (1–3 m) when the rover waits 30 s or more. **Fix:** imprecise
+   GPS (float or plain) now only keeps the estimate within 2 m of it, to catch gross drift.
+   The accuracy comes from the rows and the row ends.
+
+Two other ideas were tried and dropped because they made the results worse: learning the
+tracks' skid factor from the turns, and matching row measurements to the nearest alley.
 
 Live in the viewer (5 rows, 4 alleys): ALLEY 1 → TURN → ALLEY 2 → TURN → ALLEY 3 (stopped for a
 person, drove on when they left) → TURN → ALLEY 4 → DONE. It went around a box in a headland,

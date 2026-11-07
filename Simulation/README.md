@@ -22,7 +22,7 @@ runs and is tested on a laptop without ROS.
 | 3 | Follow the alley using the LiDAR | done |
 | 4 | Stop for obstacles in the alley | done |
 | 5 | Turn at the row ends, with A* around obstacles | done |
-| 6 | Mission manager: run the whole route by itself (on ROS) | done, one open issue without RTK (see vineyard_nav/README.md) |
+| 6 | Mission manager: run the whole route by itself (on ROS) | done |
 
 ## Quick start (laptop)
 
@@ -64,12 +64,12 @@ ros2 service call /mission/start std_srvs/srv/Trigger
 None of the ROS nodes have been run on ROS yet (no ROS on the laptop). The logic underneath
 them is tested in the simulator.
 
-## Where we left off (2026-11-06)
+## Where we are (2026-11-07)
 
-Steps 1–6 are built and tested in the simulator. To pick up again:
+Steps 1–6 are built and tested in the simulator: full-size vineyards with and without RTK, with
+people and boxes in the way, starting anywhere. Next:
 
-1. **Fix the open issue:** without RTK, 1 of 3 full-vineyard runs collided and got stuck. See
-   "Open issue" in [vineyard_nav/README.md](vineyard_nav/README.md).
-2. **Re-run the full evaluation** (8 rows × 40 m, 5 scenarios × 3 runs).
-3. **First test on ROS** in the Docker container: `sim.launch.py` + `mission.launch.py`.
-4. **On the real rover:** mount the LiDAR, record the rows, run the mission.
+1. **First test on ROS** in the Docker container: `sim.launch.py` + `mission.launch.py`. None of
+   the ROS nodes have run on ROS yet.
+2. **On the real rover:** mount the LiDAR (set `laser_x` to where it sits), record the rows,
+   run the mission, and compare with the simulator.

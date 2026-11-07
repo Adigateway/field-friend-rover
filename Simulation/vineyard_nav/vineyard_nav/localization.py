@@ -23,11 +23,12 @@ from vineyard_nav.geo import to_local, wrap
 
 
 class PoseEstimator:
-    def __init__(self, lat0, lon0, gps_gain=0.15, row_gain=0.3, gps_heading_dist=2.0, plain_gps_gain=0.005,
-                 plain_heading_dist=6.0):
+    def __init__(self, lat0, lon0, gps_gain=0.15, row_gain=0.3, gps_heading_dist=2.0, plain_gps_gain=0.05,
+                 plain_heading_dist=6.0, plain_gps_bound=2.0):
         self.lat0, self.lon0 = lat0, lon0
         self.gps_gain = gps_gain              # share of the GPS error corrected per RTK fix
-        self.plain_gps_gain = plain_gps_gain  # ... per fix without RTK (metre-level error)
+        self.plain_gps_gain = plain_gps_gain  # ... per imprecise fix, beyond plain_gps_bound only
+        self.plain_gps_bound = plain_gps_bound  # m: imprecise GPS only stops gross drift
         self.row_gain = row_gain              # share of the row error corrected per scan
         self.gps_heading_dist = gps_heading_dist      # m of straight driving for a heading (RTK)
         self.plain_heading_dist = plain_heading_dist  # ... without RTK (noisier, so longer)
@@ -63,9 +64,11 @@ class PoseEstimator:
 
     def update_gps(self, lat, lon, rtk=True):
         """rtk: the fix is centimetre-accurate (RTK FIXED). RTK float (tens of cm, common for a
-        few seconds after leaving the canopy) and plain GPS (about a metre) count as not
-        precise: the rows give a centimetre position at every row end and a turn is only a few
-        metres of odometry, so imprecise fixes only nudge the estimate very gently."""
+        few seconds after leaving the canopy) and plain GPS (about a metre, wandering slowly)
+        count as imprecise. They only keep the estimate within `plain_gps_bound` m of the GPS
+        (to catch gross drift): their error wanders too slowly to average out, and while the
+        rover stands still for a while, even gentle nudges would add up to the full GPS error.
+        Accuracy comes from the rows and the row ends instead."""
         if self.odom is None:
             return
         gx, gy = to_local(lat, lon, self.lat0, self.lon0)
@@ -73,8 +76,13 @@ class PoseEstimator:
         if not self.has_position:
             self._shift(gx - x, gy - y, 1.0)
             self.has_position = True
+        elif rtk:
+            self._shift(gx - x, gy - y, self.gps_gain)
         else:
-            self._shift(gx - x, gy - y, self.gps_gain if rtk else self.plain_gps_gain)
+            d = math.hypot(gx - x, gy - y)
+            if d > self.plain_gps_bound:                  # only the part beyond the bound
+                f = (d - self.plain_gps_bound) / d
+                self._shift(f * (gx - x), f * (gy - y), self.plain_gps_gain)
         self._gps_heading(gx, gy, self.gps_heading_dist if rtk else self.plain_heading_dist)
 
     def _gps_heading(self, gx, gy, needed):
@@ -94,6 +102,23 @@ class PoseEstimator:
             backwards = abs(wrap(moved - oyaw)) > math.pi / 2
             self._rotate_to(wrap(track + (math.pi if backwards else 0.0)) + wrap(oyaw - moved))
             self.heading_known = True
+
+    def constrain_along(self, alley_from, alley_to, lo, hi):
+        """The rows' end, seen by the LiDAR, says the rover is between `lo` and `hi` m along the
+        alley (measured from alley_from). Move the estimate along the alley into that range.
+        This is the only precise along-the-alley measurement without RTK: odometry drifts ~1 %
+        and plain GPS is about a metre off."""
+        if self.odom is None or not self.has_position or hi < lo:
+            return
+        ax, ay = alley_from
+        ux, uy = alley_to[0] - ax, alley_to[1] - ay
+        n = math.hypot(ux, uy)
+        ux, uy = ux / n, uy / n
+        x, y, _ = self.pose()
+        along = (x - ax) * ux + (y - ay) * uy
+        target = min(max(along, lo), hi)
+        if target != along:
+            self._shift((target - along) * ux, (target - along) * uy, 1.0)
 
     def update_rows(self, alley_from, alley_to, offset, heading):
         """In an alley: the row detector says the rover is `offset` m left of the alley centre

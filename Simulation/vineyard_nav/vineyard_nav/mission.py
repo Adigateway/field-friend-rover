@@ -182,6 +182,7 @@ class Mission:
             along < 0.5 and e is not None and min(e.ahead_left, e.ahead_right) > 2.0)
         if e is not None and e.seen == 'both' and f.state == 'following' and trusted:
             est.update_rows(self._xy(leg['from']), self._xy(leg['to']), e.offset, e.heading)
+        self._row_end_landmark(leg, e, along, row_len)
         if (f.state == 'blocked' and along is not None and along < 0.3 and est.heading_known
                 and f.obstacles.blocked_for(t) > self.reapproach_after):
             self.turn = self._new_turn(leg)
@@ -207,6 +208,29 @@ class Mission:
         self.phase = 'turn'
         self._event(t, f'turning to alley {nxt["alley"]} (A*)')
         return 0.0, 0.0
+
+    END_POST_TO_LAST_POINT = 1.2   # m: the last row point seen may be a guy-wire anchor beyond the end post
+    ROWS_DISAGREE = 1.5            # m: one row "longer" than the other by more = something stands there
+
+    def _row_end_landmark(self, leg, e, along, row_len):
+        """Near the end of the alley the LiDAR sees how far ahead the rows still go (to their
+        last point). That point is the end post or an anchor up to 1.2 m beyond it, so the rover
+        is between (row end - ahead) and (row end + 1.2 - ahead) along the alley. Clamping the
+        estimate into that range corrects the along-alley drift that odometry and plain GPS
+        can't, before every headland turn. The lower bound only holds when the end itself is in
+        view (well inside the LiDAR window). If one row seems to go on more than 1.5 m further
+        than the other, something (a tractor, a shed) stands beyond its end: then only the
+        shorter row is used."""
+        if (e is None or e.seen != 'both' or along is None or not self.est.heading_known
+                or not row_len - 8.0 <= along <= row_len + 1.0):
+            return
+        near, far = min(e.ahead_left, e.ahead_right), max(e.ahead_left, e.ahead_right)
+        if near <= 0.0:
+            return
+        ahead = near if far - near > self.ROWS_DISAGREE else far
+        hi = self.headland_offset + row_len + self.END_POST_TO_LAST_POINT - ahead
+        lo = self.headland_offset + row_len - ahead if ahead < 5.5 else -1e9
+        self.est.constrain_along(self._xy(leg['from']), self._xy(leg['to']), lo, hi)
 
     def _turn(self, points, t):
         if not self.est.has_position or not self.est.heading_known:

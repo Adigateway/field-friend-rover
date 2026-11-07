@@ -35,6 +35,19 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertAlmostEqual(x, 1.05, delta=0.01)        # 5 cm left of the centre (= -x here)
         self.assertAlmostEqual(y, 4.0, delta=0.05)         # along the alley: still from GPS
 
+    def test_row_end_clamps_along_position(self):
+        est = PoseEstimator(LAT0, LON0)
+        est.update_odom(0.0, 0.0, math.pi / 2)
+        est.update_gps(*to_latlon(1.1, 30.0, LAT0, LON0))     # thinks: 30 m along the alley
+        est.heading_known = True
+        est.constrain_along((1.1, 0.0), (1.1, 44.0), 36.0, 37.2)   # row end says 36-37.2 m
+        self.assertAlmostEqual(est.pose()[1], 36.0, places=3)
+        est.constrain_along((1.1, 0.0), (1.1, 44.0), 33.0, 34.0)
+        self.assertAlmostEqual(est.pose()[1], 34.0, places=3)
+        est.constrain_along((1.1, 0.0), (1.1, 44.0), 30.0, 40.0)   # already inside: unchanged
+        self.assertAlmostEqual(est.pose()[1], 34.0, places=3)
+        self.assertAlmostEqual(est.pose()[0], 1.1, places=3)     # sideways untouched
+
     def test_plain_gps_only_nudges(self):
         est = PoseEstimator(LAT0, LON0)
         est.update_odom(0.0, 0.0, 0.0)
