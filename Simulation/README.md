@@ -25,6 +25,122 @@ runs and is tested on a laptop without ROS.
 | 6 | Mission manager: run the whole route by itself (on ROS) | done |
 | 7 | Blocked in an alley: go around with A* (asks you) or skip the alley | done |
 
+## How it works
+
+The rover has three sensors: wheel **odometry** (how far the wheels turned), **GPS** (RTK
+gives about 2 cm, plain GPS about 1–3 m), and a 2D **LiDAR** (360° distances). The navigation
+uses only these, so it runs unchanged in the simulator and on the rover. The simulator also
+knows where the rover *really* is, and that is how every run below is scored.
+
+### 1. The simulator (`vineyard_sim`)
+
+The simulator is a flat 2D vineyard. Every trunk, post, leaf cluster and obstacle is a circle,
+and the trellis wire is a solid line, so the rover can't squeeze between vines. The fake sensors
+have realistic flaws:
+
+- LiDAR rays sometimes miss, and leaves are hit only some of the time.
+- Odometry drifts on turns, as tyres skid by about 8%.
+- GPS can be RTK fixed, RTK float, or plain, each with its own error.
+
+It talks ROS (the same topics as the real rover) or plain HTTP, and shows a live view in the
+browser.
+
+### 2. Map the rows, plan the route
+
+The rows are recorded once: drive to each row end and save its GPS point. From that,
+`route.py` builds the alleys (the gaps between rows) and orders them in a snake pattern
+(up alley 1, down alley 2, ...), so every turn is a short U-turn at the headland.
+
+### 3. Follow the alley with the LiDAR
+
+GPS alone isn't trusted inside the alley: the vines are what the rover must not hit. So for every
+scan:
+
+1. Keep the points to the left and right of the rover.
+2. Fit **two parallel lines** to them (least squares with one shared slope). Those are the rows.
+3. The line halfway between them is the alley centre.
+4. **Pure pursuit** steers towards a point 1.5 m ahead on that centre line.
+
+A few scans are kept in memory (shifted with odometry), so gaps where vines are missing don't
+cause trouble.
+
+![One LiDAR scan](images/0_lidar_scan.svg)
+
+### 4. Obstacles in the alley
+
+The rover watches a strip as wide as itself in front:
+
+| Something in the strip | What the rover does |
+|---|---|
+| within 2.5 m | slows down |
+| within 0.6 m | stops |
+| clear for 2 s | drives on |
+
+### 5. Turning at the row end (A*)
+
+At the end of a row, the next alley is planned on a 10 cm grid with **A\***. Anything the
+LiDAR sees is marked as blocked, with a safety margin, and the plan is re-done every second, so
+a box in the headland is simply driven round. After the turn the rover **stops and looks**: it
+lines up with the rows it sees before going in, which removes the heading error the odometry
+picked up during the turn.
+
+### 6. Knowing where it is (with or without RTK)
+
+`localization.py` combines the sensors:
+
+- **Odometry** moves the estimate every step.
+- **RTK GPS** pulls it gently to the right place.
+- **The rows** correct the sideways position and heading while the rover is between them.
+- **The row ends** correct the position along the alley. When the rows stop in the scan, the
+  rover is at the end of the row.
+- **Plain GPS** is too noisy to steer by, so it is used only as a bound: the estimate may not
+  drift more than 2 m from it.
+
+That is why the run without RTK (picture 2) works almost as well as the one with RTK.
+
+### 7. The mission manager
+
+`mission.py` switches between the modes on its own: *alley → turn → alley → … → done*. If the
+rover starts away from the vineyard, it first drives to the first alley with A*. `runner.py`
+adds what the operator needs: start, pause, resume and stop, the e-stop, and stopping when a
+sensor goes quiet.
+
+If an alley stays blocked, the rover **asks the operator** in the viewer, or through a ROS
+service:
+
+- **Go around:** A* plans a path round the obstacle, inside the alley.
+- **Skip:** turn round, leave the alley, and try it again at the end.
+- **Wait:** stay put until the obstacle goes away.
+
+## Results (pictures from real simulator runs)
+
+Every picture is one full run of the code the ROS node runs. Draw them again with:
+`cd vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.make_figures`.
+
+**Whole vineyard, RTK GPS.** The rover drives every alley in the snake order, with LiDAR row
+following in the alleys (blue) and A* turns at the ends (orange).
+
+![Whole route](images/1_whole_route.svg)
+
+**Plain GPS only.** The dashed line is where the rover *thought* it was. It stays on top of
+the real path, because the rows and the row ends do the correcting.
+
+![Without RTK](images/2_without_rtk.svg)
+
+**A person in an alley and a box in the headland.** The rover stops for the person and drives
+on once they walk off (dashed circle). It plans round the box during the turn.
+
+![Obstacles](images/3_obstacles.svg)
+
+**Blocked alley, operator clicks "Go around".** A* finds the gap next to the box (red part of
+the path), and the rover carries on.
+
+![Detour](images/4_detour.svg)
+
+Across the full test set (8 rows × 40 m, with and without RTK, starting anywhere, people and
+boxes), 15 of 15 runs finish with no collisions. The rover stays within about 5 cm of the alley
+centre.
+
 ## Quick start (laptop)
 
 ```bash
