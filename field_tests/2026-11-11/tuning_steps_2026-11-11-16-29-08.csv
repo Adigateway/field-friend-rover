@@ -1,0 +1,5 @@
+step,time_s,side,kp,ki,swings,period_s,decay_ratio,verdict,max_current_A,steady_speed,wanted_speed
+1,1794414531.012,left,0.3,0,1,,,damped,1.73,0,0.295
+2,1794414531.012,right,0.3,0,1,,,damped,1.6,0,0.295
+3,1794414538.458,left,0.3,0,1,,,damped,2.37,0,0.295
+4,1794414538.458,right,0.3,0,1,,,damped,2.66,0,0.295
