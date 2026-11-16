@@ -24,12 +24,14 @@ from vineyard_nav.geo import to_local, wrap
 
 class PoseEstimator:
     def __init__(self, lat0, lon0, gps_gain=0.15, row_gain=0.3, gps_heading_dist=2.0, plain_gps_gain=0.05,
-                 plain_heading_dist=6.0, plain_gps_bound=2.0):
+                 plain_heading_dist=6.0, plain_gps_bound=2.0, rtk_gate=1.5):
         self.lat0, self.lon0 = lat0, lon0
         self.gps_gain = gps_gain              # share of the GPS error corrected per RTK fix
         self.plain_gps_gain = plain_gps_gain  # ... per imprecise fix, beyond plain_gps_bound only
         self.plain_gps_bound = plain_gps_bound  # m: imprecise GPS only stops gross drift
         self.row_gain = row_gain              # share of the row error corrected per scan
+        self.rtk_gate = rtk_gate              # m: an RTK fix further off than this is ignored
+        self.gps_disagree = None              # m, while RTK fixes are being ignored
         self.gps_heading_dist = gps_heading_dist      # m of straight driving for a heading (RTK)
         self.plain_heading_dist = plain_heading_dist  # ... without RTK (noisier, so longer)
         self.dx = self.dy = self.dyaw = 0.0   # correction: vineyard = rotate(dyaw) * odom + (dx, dy)
@@ -77,6 +79,13 @@ class PoseEstimator:
             self._shift(gx - x, gy - y, 1.0)
             self.has_position = True
         elif rtk:
+            # Plausibility check: once the heading is known, odometry + rows don't jump. An RTK
+            # fix far from them is wrong (multipath, a wrong base station), not the rover.
+            d = math.hypot(gx - x, gy - y)
+            if self.heading_known and d > self.rtk_gate:
+                self.gps_disagree = d
+                return
+            self.gps_disagree = None
             self._shift(gx - x, gy - y, self.gps_gain)
         else:
             d = math.hypot(gx - x, gy - y)

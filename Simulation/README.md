@@ -24,6 +24,7 @@ runs and is tested on a laptop without ROS.
 | 5 | Turn at the row ends, with A* around obstacles | done |
 | 6 | Mission manager: run the whole route by itself (on ROS) | done |
 | 7 | Blocked in an alley: go around with A* (asks you) or skip the alley | done |
+| 8 | Broken sensors: test faults from the viewer, rover stops or drives on safely | done |
 
 ## How it works
 
@@ -111,6 +112,33 @@ service:
 - **Go around:** A* plans a path round the obstacle, inside the alley.
 - **Skip:** turn round, leave the alley, and try it again at the end.
 - **Wait:** stay put until the obstacle goes away.
+
+### 8. What if a sensor breaks? (test faults)
+
+The viewer has a **Test faults** panel. Pick a fault from the dropdown and it starts at once;
+**All OK** repairs everything. A red bar on the map shows what's broken, and the label next to
+the rover says what it is doing about it. If the rover pauses, a **Resume / retry** card
+appears: repair the fault first, then click it.
+
+| Fault | What it simulates | What the rover does |
+|---|---|---|
+| GPS **off** | no fix at all | drives on by the rows and odometry (warning shown) |
+| GPS **float** | RTK stuck at ~30 cm | drives on; only RTK fixed is trusted |
+| GPS **jump** | every fix 3 m to the side | ignores fixes > 1.5 m from the odometry + rows estimate (warning) |
+| LiDAR **off** | no scans (cable, driver crash) | stops within 0.5 s, continues when scans are back |
+| LiDAR **blind** | lens covered, sees nothing | "lost the rows": stops; retry when fixed |
+| LiDAR **noisy** | 30 % of rays missing, 10 cm noise | drives on |
+| LiDAR **half** | left half blocked (mud) | sees only one row for 2 s: pauses (turns would be blind on that side) |
+| Odometry **off** | no /odom messages | stops, continues when they're back |
+| Odometry **frozen** | messages, but no movement | driving 3 s with no movement: pauses (also catches stuck tracks) |
+| Odometry **slip** | 40 % too far, 30 % too much turn | the rows and row ends correct it; for long, a turn can fail (it stops) |
+| Motors **slow** | half the commanded speed | drives on, slower |
+| Motors **pull** | one track weaker | drives on, about 30 cm off the alley centre |
+
+Tested in `vineyard_nav/test/test_faults.py`. Every fault, whether it lasts 40 s or for good,
+ended with no collisions. The GPS-jump check and the half-blind LiDAR check were added
+because these tests found problems: the rover drove into the wrong alley, and it clipped an end
+post while turning blind.
 
 ## Results (pictures from real simulator runs)
 

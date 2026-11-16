@@ -46,6 +46,13 @@
          padding: 12px 14px; border-radius: 10px; background: var(--panel); border: 2px solid var(--route2);
          box-shadow: 0 4px 16px rgba(0,0,0,.25); }
   #ask p { margin: 0 0 8px; font-weight: 600; }
+  #faultbar { position: absolute; right: 10px; top: 10px; display: none; padding: 4px 10px; border-radius: 6px;
+              background: var(--bad); color: #fff; font-size: 12px; font-weight: 600; }
+  .fault { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 2px 8px; margin: 4px 0; }
+  .fault select { width: 100%; font: inherit; padding: 2px; background: var(--panel); color: var(--text);
+                  border: 1px solid var(--line); border-radius: 4px; }
+  .fault select.broken { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+  .fault .what { grid-column: 2; color: var(--muted); font-size: 11px; line-height: 1.25; }
   #conn { position: absolute; left: 10px; top: 10px; padding: 3px 8px; border-radius: 6px;
           background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
   @media (max-width: 720px) {
@@ -56,7 +63,7 @@
 </head>
 <body>
 <div id="app">
-  <div id="map"><canvas id="c"></canvas><div id="conn">connecting…</div>
+  <div id="map"><canvas id="c"></canvas><div id="conn">connecting…</div><div id="faultbar"></div>
     <div id="ask"><p id="ask-text"></p><div id="ask-buttons"></div></div></div>
   <div id="side">
     <h1>Vineyard simulator</h1>
@@ -81,6 +88,11 @@
     <div style="margin-top:6px">
       GPS: <button id="gps-rtk">RTK</button><button id="gps-single">Plain GPS</button>
     </div>
+
+    <h2>Test faults</h2>
+    <div class="help" style="margin-bottom:4px">Break a sensor on purpose and watch what the rover does.</div>
+    <div id="faults"></div>
+    <button id="faults-ok">All OK</button>
 
     <h2>Controls</h2>
     <button id="estop" class="danger">E-stop</button>
@@ -206,11 +218,12 @@
     set('coll', s.collisions + (lc ? ' (last: ' + lc.kind + ' at ' + lc.t + ' s)' : ''),
         s.blocked ? 'bad' : (s.collisions ? 'warn' : 'ok'));
     set('canopy', s.canopy ? 'yes' : 'no');
-    var q = s.gps ? s.gps.quality : 'none';
+    var q = s.gps && !(s.faults && s.faults.gps === 'off') ? s.gps.quality : 'none';
     set('gq', QNAME[q] || q, q === 'rtk_fixed' ? 'ok' : (q === 'none' ? 'bad' : 'warn'));
     set('ge', s.gps && s.gps.fix ? (s.gps.error * 100).toFixed(0) + ' cm' : '–');
     set('oe', (s.odom.error * 100).toFixed(0) + ' cm');
     document.getElementById('estop').classList.toggle('on', s.estop);
+    showFaults(s.faults || {});
     document.getElementById('gps-rtk').classList.toggle('on', s.gps_mode === 'rtk');
     document.getElementById('gps-single').classList.toggle('on', s.gps_mode === 'single');
   }
@@ -246,7 +259,7 @@
     ctx.fillStyle = color; ctx.fill(); ctx.restore();
   }
   // ── questions from the navigation code (e.g. "blocked: go around?") ────────
-  var LABELS = {detour: 'Go around (A*)', skip: 'Skip this alley', wait: 'Wait'};
+  var LABELS = {detour: 'Go around (A*)', skip: 'Skip this alley', wait: 'Wait', resume: 'Resume / retry'};
   var askedText = null, answered = null;
   function showQuestion() {
     var q = null;
@@ -396,7 +409,43 @@
   document.getElementById('gps-rtk').onclick = function () { post('/gps', {mode: 'rtk'}); };
   document.getElementById('gps-single').onclick = function () { post('/gps', {mode: 'single'}); };
 
-  resize(); loadWorld(); poll(); draw();
+  // ── fault tests ─────────────────────────────────────────────────────────────
+  var NAMES = {gps: 'GPS', lidar: 'LiDAR', odom: 'Odometry', motors: 'Motors'}, faultModes = null;
+  function buildFaults() {
+    fetch('/faults').then(function (r) { return r.json(); }).then(function (f) {
+      faultModes = f.modes;
+      var box = document.getElementById('faults'); box.innerHTML = '';
+      Object.keys(f.modes).forEach(function (sensor) {
+        var row = document.createElement('div'); row.className = 'fault';
+        var sel = document.createElement('select'); sel.id = 'f-' + sensor;
+        Object.keys(f.modes[sensor]).forEach(function (m) {
+          var o = document.createElement('option'); o.value = m;
+          o.textContent = m === 'ok' ? 'OK' : m; sel.appendChild(o);
+        });
+        sel.onchange = function () { var b = {}; b[sensor] = sel.value; post('/faults', b); };
+        var lab = document.createElement('span'); lab.textContent = NAMES[sensor] || sensor;
+        var what = document.createElement('div'); what.className = 'what'; what.id = 'fw-' + sensor;
+        row.appendChild(lab); row.appendChild(sel); row.appendChild(what); box.appendChild(row);
+      });
+    }).catch(function () { setTimeout(buildFaults, 1000); });
+  }
+  function showFaults(now) {
+    if (!faultModes) return;
+    var broken = [];
+    Object.keys(faultModes).forEach(function (sensor) {
+      var sel = document.getElementById('f-' + sensor), m = now[sensor] || 'ok';
+      if (document.activeElement !== sel) sel.value = m;
+      sel.classList.toggle('broken', m !== 'ok');
+      document.getElementById('fw-' + sensor).textContent = m === 'ok' ? '' : faultModes[sensor][m];
+      if (m !== 'ok') broken.push((NAMES[sensor] || sensor) + ': ' + m);
+    });
+    var bar = document.getElementById('faultbar');
+    bar.style.display = broken.length ? 'block' : 'none';
+    bar.textContent = 'FAULT  ' + broken.join(' · ');
+  }
+  document.getElementById('faults-ok').onclick = function () { post('/faults', {all: 'ok'}); };
+
+  resize(); loadWorld(); buildFaults(); poll(); draw();
 })();
 </script>
 </body>

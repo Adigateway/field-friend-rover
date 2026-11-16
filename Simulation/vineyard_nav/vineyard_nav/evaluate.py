@@ -156,9 +156,14 @@ def _drive(sim, runner, max_time, dt, on_tick):
     ev = runner._eval
     modes = ev['modes']            # sequence of mission phases, e.g. alley, turn, alley, ...
     t_end = sim.t + max_time
+    last_odom = None
     while sim.t < t_end and runner.state not in ('done', 'failed', 'stopped'):
         sim.step(dt)
-        runner.on_odom(sim.odom.x, sim.odom.y, sim.odom.yaw, sim.t)
+        if sim.last_odom and sim.last_odom[0] != last_odom:     # only /odom messages that went out
+            last_odom = sim.last_odom[0]
+            runner.on_odom(*sim.last_odom[1:], sim.t)
+        if runner.check_sensors(sim.t):
+            sim.set_cmd(0.0, 0.0, 'mission')
         runner.on_estop(sim.estop, sim.t)
         m = runner.mission
         if m and m.phase == 'alley':

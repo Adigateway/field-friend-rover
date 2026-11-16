@@ -15,6 +15,9 @@ Small HTTP server for the browser viewer (standard library only).
   POST /estop            {"on": true|false}
   POST /gps              {"mode": "rtk"|"single"}
   POST /reset            rover back to the start (obstacles stay)
+  GET  /faults           the fault modes there are, with what each one simulates
+  POST /faults           {"gps": "off", "lidar": "ok", ...}  break a sensor (or the motors) on
+                         purpose; {"all": "ok"} repairs everything
   POST /overlay/<name>   {"lines": [{"points": [[x, y], ..], "color", "width", "dash", "arrow"}],
                           "points": [{"x", "y", "color", "label"}]}   draw on the map; null removes
                          colors: CSS names or viewer tokens like "route", "route2", "obstacle"
@@ -78,6 +81,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, state)
         elif path == '/spec':
             self._send(200, sim.world.spec)
+        elif path == '/faults':
+            from vineyard_sim.sim import FAULTS
+            self._send(200, {'modes': FAULTS, 'now': sim.faults})
         elif path == '/overlays':
             self._send(200, self.srv.overlays)
         else:
@@ -118,6 +124,11 @@ class _Handler(BaseHTTPRequestHandler):
                     sim.estop = bool(body.get('on'))
                 elif path == '/gps':
                     sim.gps.set_mode(body.get('mode', 'rtk'))
+                elif path == '/faults':
+                    if body.get('all') == 'ok':
+                        body = {k: 'ok' for k in sim.faults}
+                    for sensor, mode in body.items():
+                        sim.set_fault(str(sensor), str(mode))
                 elif path == '/reset':
                     sim.reset()
                 else:

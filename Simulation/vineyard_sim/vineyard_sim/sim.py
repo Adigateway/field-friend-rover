@@ -33,6 +33,28 @@ DEFAULTS = {
 }
 
 
+# Sensor / motor faults to test with (set from the viewer: POST /faults). 'ok' = working.
+FAULTS = {
+    'gps':    {'ok': 'working',
+               'off': 'no fix at all (receiver unplugged, no sky)',
+               'float': 'RTK stuck in float: ~30 cm and drifting',
+               'jump': 'every fix 3 m to the side (bad multipath / wrong base station)'},
+    'lidar':  {'ok': 'working',
+               'off': 'no scans at all (cable, driver crashed)',
+               'blind': 'scans arrive but see nothing (lens covered)',
+               'noisy': '30 % of rays missing, 10 cm noise (dust, rain)',
+               'half': 'left half blocked (mud, a branch on the sensor)'},
+    'odom':   {'ok': 'working',
+               'off': 'no /odom messages (motor driver crashed)',
+               'frozen': 'messages arrive but never move (encoder fault)',
+               'slip': 'wheels slip: 40 % too far, 30 % too much turn (mud)'},
+    'motors': {'ok': 'working',
+               'slow': 'only half the commanded speed (low battery, heavy ground)',
+               'pull': 'one track weaker: pulls to the right'},
+}
+NO_FAULTS = {k: 'ok' for k in FAULTS}
+
+
 def _clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
@@ -51,6 +73,7 @@ def default_start(world):
 
 class Simulation:
     def __init__(self, world, seed=1, **params):
+        self.faults = dict(NO_FAULTS)
         unknown = set(params) - set(DEFAULTS)
         if unknown:
             raise TypeError(f'unknown simulation parameters: {sorted(unknown)}')
@@ -78,11 +101,20 @@ class Simulation:
         self.blocked = False
         self.distance = 0.0
         self.gps = GpsModel(random.Random(rng.random()), p['gps_mode'])
+        self.gps.hold_float = self.faults['gps'] == 'float'
         self.odom = OdomModel(random.Random(rng.random()))
         self.lidar = Lidar(random.Random(rng.random()))
         self.last_gps = None        # dict
         self.last_scan = None       # dict
         self._next = {'gps': 0.0, 'odom': 0.0, 'scan': 0.0}
+        self.last_odom = None       # (t, x, y, yaw): the last odometry message that went out
+        self._jump = None
+
+    def set_fault(self, sensor, mode):
+        if sensor not in FAULTS or mode not in FAULTS[sensor]:
+            raise ValueError(f'unknown fault {sensor}={mode}')
+        self.faults[sensor] = mode
+        self.gps.hold_float = self.faults['gps'] == 'float'
 
     # ── inputs ────────────────────────────────────────────────────────────────
     def set_cmd(self, v, w, source='cmd_vel'):
@@ -98,6 +130,11 @@ class Simulation:
         tv, tw = self.cmd if active else (0.0, 0.0)
         tv = _clamp(tv, -p['max_v'], p['max_v'])
         tw = _clamp(tw, -p['max_w'], p['max_w'])
+        f = self.faults
+        if f['motors'] == 'slow':
+            tv, tw = 0.5 * tv, 0.5 * tw
+        elif f['motors'] == 'pull' and abs(tv) > 0.02:
+            tw -= 0.25 * abs(tv)                 # weaker right track: drifts right
         self.v += _clamp(tv - self.v, -p['accel'] * dt, p['accel'] * dt)
         self.w += _clamp(tw - self.w, -p['ang_accel'] * dt, p['ang_accel'] * dt)
 
@@ -121,21 +158,43 @@ class Simulation:
             self.x, self.y = x, y
             self.yaw = math.atan2(math.sin(yaw), math.cos(yaw))
         self.blocked = self._contact is not None and self.t - self._contact[0] < 0.3
-        self.odom.update(self.v, self.w, dt)
+        if f['odom'] == 'frozen':
+            self.odom.update(0.0, 0.0, dt)
+        elif f['odom'] == 'slip':
+            self.odom.update(1.4 * self.v, 1.3 * self.w, dt)
+        else:
+            self.odom.update(self.v, self.w, dt)
 
         if self.t >= self._next['odom']:
             self._next['odom'] = self.t + 1.0 / p['odom_rate']
-            if self.on_odom:
-                self.on_odom(self.odom)
+            if f['odom'] != 'off':
+                self.last_odom = (self.t, self.odom.x, self.odom.y, self.odom.yaw)
+                if self.on_odom:
+                    self.on_odom(self.odom)
         if self.t >= self._next['gps']:
             self._next['gps'] = self.t + 1.0 / p['gps_rate']
-            self._sample_gps(1.0 / p['gps_rate'])
+            if f['gps'] != 'off':
+                self._sample_gps(1.0 / p['gps_rate'])
         if self.t >= self._next['scan']:
             self._next['scan'] = self.t + 1.0 / p['lidar_rate']
-            ranges = self.lidar.scan(self.world, self.x, self.y, self.yaw)
-            self.last_scan = {'t': self.t, 'pose': (self.x, self.y, self.yaw), 'ranges': ranges}
-            if self.on_scan:
-                self.on_scan(ranges, self.lidar)
+            if f['lidar'] != 'off':
+                ranges = self._faulty_scan(self.lidar.scan(self.world, self.x, self.y, self.yaw))
+                self.last_scan = {'t': self.t, 'pose': (self.x, self.y, self.yaw), 'ranges': ranges}
+                if self.on_scan:
+                    self.on_scan(ranges, self.lidar)
+
+    def _faulty_scan(self, ranges):
+        mode = self.faults['lidar']
+        if mode == 'blind':
+            return [float('inf')] * len(ranges)
+        if mode == 'noisy':
+            rng = self.lidar.rng
+            return [float('inf') if rng.random() < 0.3 or math.isinf(d) else max(0.15, d + rng.gauss(0.0, 0.1))
+                    for d in ranges]
+        if mode == 'half':      # rays pointing left (0 .. 180 deg, counter-clockwise from ahead)
+            a0, inc = self.lidar.angle_min, self.lidar.increment
+            return [float('inf') if 0.0 < a0 + i * inc < math.pi else d for i, d in enumerate(ranges)]
+        return ranges
 
     def _sample_gps(self, dt):
         cover = self.world.canopy_cover(self.x, self.y)
@@ -144,6 +203,12 @@ class Simulation:
             self.last_gps = {'t': self.t, 'fix': False, 'quality': 'none'}
             return
         gx, gy, quality = fix
+        if self.faults['gps'] == 'jump':          # a fixed 3 m offset, to the left of the rows
+            if self._jump is None:
+                ax, ay, bx, by = self.world.rows[0]
+                n = math.hypot(bx - ax, by - ay)
+                self._jump = (-3.0 * (by - ay) / n, 3.0 * (bx - ax) / n)
+            gx, gy = gx + self._jump[0], gy + self._jump[1]
         lat, lon = self.world.to_latlon(gx, gy)
         self.last_gps = {'t': self.t, 'fix': True, 'x': gx, 'y': gy, 'lat': lat, 'lon': lon,
                          'quality': quality, 'error': math.hypot(gx - self.x, gy - self.y)}
@@ -178,7 +243,11 @@ class Simulation:
                       'v': r(self.v), 'w': r(self.w)},
             'odom': {'x': r(ox), 'y': r(oy), 'yaw': r(oyaw, 4),
                      'error': r(math.hypot(ox - self.x, oy - self.y))},
-            'odom_raw': {'x': r(self.odom.x), 'y': r(self.odom.y), 'yaw': r(self.odom.yaw, 4)},  # as /odom
+            # the last /odom message (stops changing when the odometry fault is 'off')
+            'odom_raw': None if self.last_odom is None else
+                {'t': r(self.last_odom[0], 2), 'x': r(self.last_odom[1]), 'y': r(self.last_odom[2]),
+                 'yaw': r(self.last_odom[3], 4)},
+            'faults': dict(self.faults),
             'gps': gps,
             'gps_mode': self.gps.mode,
             'scan': scan,

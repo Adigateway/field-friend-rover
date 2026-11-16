@@ -15,9 +15,14 @@ States:
 Blocked in an alley: status()['question'] asks the operator; answer('detour' | 'skip' | 'wait').
 
 Safety: while running, if no LiDAR scan or no odometry arrived for `sensor_timeout` s, the
-command is zero (and status says why) until they're back. The e-stop always pauses, and
-driving only goes on after an explicit resume().
+command is zero (and status says why) until they're back. If it has been driving for
+`stall_time` s but the odometry hasn't moved (encoder fault, or the tracks are stuck), it
+pauses and needs resume(). No GPS for `gps_timeout` s is only a warning: in the alleys it
+steers by the rows, and the turns run on odometry. The e-stop always pauses, and driving
+only goes on after an explicit resume().
 """
+import math
+
 from vineyard_nav.geo import to_local
 from vineyard_nav.mission import Mission
 from vineyard_nav.route import plan_route
@@ -25,7 +30,7 @@ from vineyard_nav.route import plan_route
 
 class MissionRunner:
     def __init__(self, spec, alleys=None, include_outer=False, sensor_timeout=0.5,
-                 follower_kw=None, turn_kw=None, detour='ask'):
+                 follower_kw=None, turn_kw=None, detour='ask', stall_time=3.0, gps_timeout=3.0):
         self.spec = spec
         self.alleys = alleys
         self.include_outer = include_outer
@@ -41,6 +46,10 @@ class MissionRunner:
         self.estop = False
         self.sensor_problem = None
         self.t = 0.0
+        self.stall_time, self.gps_timeout = stall_time, gps_timeout
+        self.t_gps = None
+        self._stall = None          # (t, x, y) where the odometry was when it started driving
+        self._one_sided = None      # (t, side) since when the LiDAR sees only one row in an alley
 
     # ── operator commands ─────────────────────────────────────────────────────
     def start(self):
@@ -66,6 +75,8 @@ class MissionRunner:
         if self.state == 'paused':
             self.state = 'running' if self.mission else 'waiting_gps'
             self.pause_reason = None
+            self._stall = None
+            self.sensor_problem = None
             if self.mission:
                 self.mission._event(self.t, 'resumed')
             return True, 'resumed'
@@ -97,7 +108,7 @@ class MissionRunner:
             self.mission.on_odom(x, y, yaw)
 
     def on_gps(self, lat, lon, rtk, t):
-        self.t = t
+        self.t = self.t_gps = t
         if self.state == 'waiting_gps' and self.odom is not None:
             o = self.spec['origin']
             start = to_local(lat, lon, o['lat'], o['lon'])
@@ -124,11 +135,67 @@ class MissionRunner:
             self.sensor_problem = 'no odometry'
             return 0.0, 0.0
         self.sensor_problem = None
+        if self._lidar_one_sided(points, t):
+            return 0.0, 0.0
         v, w = self.mission.on_scan(points, t)
         if self.mission.phase in ('done', 'failed'):
             self.state = self.mission.phase
             return 0.0, 0.0
+        if self._stalled(v, t):
+            return 0.0, 0.0
         return v, w
+
+    def _lidar_one_sided(self, points, t, hold=2.0):
+        """In an alley there are vines on both sides. Seeing plenty on one side and nothing at all
+        on the other for `hold` s means half the LiDAR is covered (mud, a leaf): the turns would
+        then be blind on that side, so pause."""
+        m = self.mission
+        if m.phase != 'alley' or None in m.legs[m.leg_i].get('between', ()):   # outer lane: one row
+            self._one_sided = None
+            return False
+        left = sum(1 for x, y in points if 0.3 < y < 3.0 and -2.0 < x < 4.0)
+        right = sum(1 for x, y in points if -3.0 < y < -0.3 and -2.0 < x < 4.0)
+        side = 'left' if left == 0 and right >= 15 else 'right' if right == 0 and left >= 15 else None
+        if side is None:
+            self._one_sided = None
+            return False
+        if self._one_sided is None or self._one_sided[1] != side:
+            self._one_sided = (t, side)
+            return False
+        if t - self._one_sided[0] < hold:
+            return False
+        self.sensor_problem = f'LiDAR sees nothing on the {side} (covered?)'
+        self.pause('LiDAR half blind')
+        self._one_sided = None
+        return True
+
+    def _stalled(self, v, t):
+        """Driving, but the odometry says it isn't moving: pause instead of pushing on blind."""
+        if abs(v) < 0.1:
+            self._stall = None
+            return False
+        x, y, _ = self.odom
+        if self._stall is None:
+            self._stall = (t, x, y)
+            return False
+        if t - self._stall[0] < self.stall_time:
+            return False
+        if math.hypot(x - self._stall[1], y - self._stall[2]) < 0.05:
+            self.sensor_problem = 'odometry not moving while driving (encoder fault or tracks stuck)'
+            self.pause('odometry not moving')
+            self._stall = None
+            return True
+        self._stall = (t, x, y)
+        return False
+
+    def warnings(self, t):
+        """Problems it can drive on with (shown, not acted on)."""
+        out = []
+        if self.state == 'running' and (self.t_gps is None or t - self.t_gps > self.gps_timeout):
+            out.append('no GPS: steering by the rows and odometry')
+        elif self.mission and self.mission.est.gps_disagree:
+            out.append(f'GPS is {self.mission.est.gps_disagree:.1f} m off the rows: ignoring it')
+        return out
 
     def check_sensors(self, t):
         """Call regularly (e.g. 10 Hz). True if the rover must stand still because a sensor
@@ -147,6 +214,8 @@ class MissionRunner:
             d['pause_reason'] = self.pause_reason
         if self.sensor_problem:
             d['sensor_problem'] = self.sensor_problem
+        if self.warnings(self.t):
+            d['warnings'] = self.warnings(self.t)
         if self.mission:
             d['mission'] = self.mission.status()
             d['events'] = self.mission.log[-5:]

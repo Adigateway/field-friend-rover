@@ -39,7 +39,18 @@ def http(url, body=None):
 
 
 def mode_label(runner):
+    label = _mode(runner)
+    if runner.state == 'running' and runner.sensor_problem:
+        label += ' · STOPPED: ' + runner.sensor_problem
+    for w in runner.warnings(runner.t):
+        label += ' · ' + w
+    return label
+
+
+def _mode(runner):
     m = runner.mission
+    if runner.state == 'paused' and runner.sensor_problem:
+        return 'PAUSED: ' + runner.sensor_problem
     if runner.state != 'running' or m is None:
         return runner.state.upper() + (f' ({runner.pause_reason})' if runner.state == 'paused' else '')
     n = len(m.legs)
@@ -63,8 +74,16 @@ def overlay(runner, scan_pose):
     mission = runner.mission
     out = {'lines': [], 'points': []}
     if mission is None:
+        out['points'].append({'x': scan_pose[0], 'y': scan_pose[1], 'color': 'text',
+                              'label': '  ' + mode_label(runner)})
         return out
-    if mission.question:
+    if runner.state == 'paused' and runner.sensor_problem:
+        out['question'] = {'text': f'Paused: {runner.sensor_problem}. Fix it (Faults panel: back to OK), '
+                                   'then resume.', 'options': ['resume']}
+    elif runner.state == 'failed':
+        out['question'] = {'text': f'Stopped: {mission.reason}. Fix the cause, then retry.',
+                           'options': ['resume']}
+    elif mission.question:
         out['question'] = {'text': mission.question['text'], 'options': mission.question['options']}
         if mission.question['path']:
             out['lines'].append({'points': [list(p) for p in mission.question['path']], 'color': 'route2',
@@ -102,20 +121,25 @@ def main():
     runner = MissionRunner(spec, alleys=args.alleys, include_outer=args.outer)
     runner.start()
     print('Mission started, waiting for GPS. Ctrl+C to stop.')
-    last_scan = last_gps = None
+    last_scan = last_gps = last_odom = pose = None
+    last_overlay = -1.0
     last_op = http(args.sim + '/state').get('operator', {}).get('id', 0)
     shown, shown_route, last_label = 0, False, None
     try:
-        while runner.state not in ('done', 'failed', 'stopped'):
+        while runner.state not in ('done', 'stopped'):     # failed: waits for Retry in the viewer
             state = http(args.sim + '/state')
             t = state['t']
-            o = state['odom_raw']
-            runner.on_odom(o['x'], o['y'], o['yaw'], t)
+            o = state.get('odom_raw')
+            if o and o['t'] != last_odom:                   # only new /odom messages
+                last_odom = o['t']
+                runner.on_odom(o['x'], o['y'], o['yaw'], t)
+            if runner.check_sensors(t):                     # no LiDAR: stand still
+                http(args.sim + '/cmd', {'v': 0, 'w': 0, 'source': 'mission'})
             runner.on_estop(state['estop'], t)
             op = state.get('operator')
             if op and op['id'] != last_op:                 # a button in the viewer was clicked
                 last_op = op['id']
-                ok, msg = runner.answer(op['answer'])
+                ok, msg = runner.resume() if op['answer'] == 'resume' else runner.answer(op['answer'])
                 print(f'{t:7.1f} s  operator: {op["answer"]} -> {msg}')
             if runner.state == 'paused' and runner.pause_reason == 'e-stop' and not state['estop']:
                 runner.resume()                       # in the demo: releasing Space continues
@@ -133,7 +157,7 @@ def main():
                 pts = scan_to_points(scan['ranges'], scan['angle_min'], scan['increment'], scan['mount_x'])
                 v, w = runner.on_scan(pts, t)
                 http(args.sim + '/cmd', {'v': v, 'w': w, 'source': 'mission'})
-                http(args.sim + '/overlay/mission', overlay(runner, scan['pose']))
+                pose = scan['pose']
                 label = mode_label(runner)
                 if label.split(' ·')[0] != (last_label or '').split(' ·')[0] or 'blocked' in label and label != last_label:
                     print(f'{t:7.1f} s  mode: {label}')
@@ -142,6 +166,10 @@ def main():
                     for te, text in runner.mission.log[shown:]:
                         print(f'{te:7.1f} s    {text}')
                     shown = len(runner.mission.log)
+            if t - last_overlay > 0.25:                    # also while no scans come in
+                last_overlay = t
+                tr = state['truth']
+                http(args.sim + '/overlay/mission', overlay(runner, pose or (tr['x'], tr['y'], tr['yaw'])))
             time.sleep(0.02)
         print('Finished.' if runner.state == 'done' else f'Stopped: {runner.state} {runner.mission.reason if runner.mission else ""}')
     except KeyboardInterrupt:

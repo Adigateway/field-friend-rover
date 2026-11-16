@@ -35,14 +35,19 @@ class GpsModel:
         self.recover_rate = recover_rate    # 1/s chance to regain it in the open
         self.outage_prob = outage_prob      # per fix, under the canopy: no fix at all
         self.bias = [0.0, 0.0]
+        self.hold_float = False             # fault test: RTK stays in float
 
     def set_mode(self, mode):
+        hold = self.hold_float
         self.__init__(self.rng, mode, self.float_rate, self.recover_rate, self.outage_prob)
+        self.hold_float = hold
 
     def sample(self, x, y, cover, dt):
         """Measured (x, y, quality) for true position (x, y), or None when there is no fix."""
         rng = self.rng
-        if self.mode == 'rtk':
+        if self.mode == 'rtk' and self.hold_float:
+            self.quality = 'rtk_float'
+        elif self.mode == 'rtk':
             if self.quality == 'rtk_fixed' and rng.random() < self.float_rate * dt * cover:
                 self.quality = 'rtk_float'
             elif self.quality == 'rtk_float' and cover == 0.0 and rng.random() < self.recover_rate * dt:
