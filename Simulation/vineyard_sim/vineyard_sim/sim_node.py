@@ -53,7 +53,8 @@ class SimNode(Node):
             rows=int(p('rows', 8).value), length=float(p('length', 40.0).value),
             row_spacing=float(p('row_spacing', 2.2).value), heading=float(p('heading', 0.0).value))
         self.world = Vineyard(spec, seed=seed)
-        self.sim = Simulation(self.world, seed=seed, gps_mode=p('gps_mode', 'rtk').value)
+        self.sim = Simulation(self.world, seed=seed, gps_mode=p('gps_mode', 'rtk').value,
+                              lidar=p('lidar', '360').value)          # '360' or 'mid70'
         self.publish_tf = bool(p('publish_tf', True).value)
         rate = float(p('rate', 50.0).value)
         port = int(p('http_port', 8090).value)

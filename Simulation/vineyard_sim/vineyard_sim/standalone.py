@@ -37,13 +37,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     add_world_args(ap)
     ap.add_argument('--gps', choices=('rtk', 'single'), default='rtk')
+    ap.add_argument('--lidar', choices=('360', 'mid70'), default='360',
+                    help='360 = 2D all-round LiDAR, mid70 = Livox Mid-70 (70° cone ahead)')
     ap.add_argument('--port', type=int, default=8090)
     ap.add_argument('--rate', type=float, default=50.0, help='simulation steps per second')
     ap.add_argument('--speed', type=float, default=1.0, help='faster than real time, e.g. 4')
     args = ap.parse_args()
 
     world = build_world(args)
-    sim = Simulation(world, seed=args.seed, gps_mode=args.gps)
+    sim = Simulation(world, seed=args.seed, gps_mode=args.gps, lidar=args.lidar)
     lock = threading.Lock()
     SimServer(sim, lock, port=args.port).start()
     print(f'Vineyard "{world.name}": {len(world.rows)} rows, '

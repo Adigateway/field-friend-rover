@@ -25,7 +25,7 @@ import math
 
 from vineyard_nav.geo import to_local
 from vineyard_nav.mission import Mission
-from vineyard_nav.route import plan_route
+from vineyard_nav.route import alley_position, plan_route
 
 
 class MissionRunner:
@@ -150,7 +150,15 @@ class MissionRunner:
         on the other for `hold` s means half the LiDAR is covered (mud, a leaf): the turns would
         then be blind on that side, so pause."""
         m = self.mission
-        if m.phase != 'alley' or None in m.legs[m.leg_i].get('between', ()):   # outer lane: one row
+        leg = m.legs[m.leg_i]
+        if m.phase != 'alley' or None in leg.get('between', ()):   # outer lane: one row only
+            self._one_sided = None
+            return False
+        pose = m.est.pose()
+        if pose is None or not m.est.has_position:
+            return False
+        along, _, length = alley_position(leg, pose[0], pose[1])
+        if not 3.0 < along < length - 5.0:      # near the ends one row may stop before the other
             self._one_sided = None
             return False
         left = sum(1 for x, y in points if 0.3 < y < 3.0 and -2.0 < x < 4.0)

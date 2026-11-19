@@ -25,6 +25,7 @@ runs and is tested on a laptop without ROS.
 | 6 | Mission manager: run the whole route by itself (on ROS) | done |
 | 7 | Blocked in an alley: go around with A* (asks you) or skip the alley | done |
 | 8 | Broken sensors: test faults from the viewer, rover stops or drives on safely | done |
+| 9 | Livox Mid-70 (70° cone) instead of a 360° LiDAR | works in the simulator |
 
 ## How it works
 
@@ -139,6 +140,43 @@ Tested in `vineyard_nav/test/test_faults.py`. Every fault, whether it lasts 40 s
 ended with no collisions. The GPS-jump check and the half-blind LiDAR check were added
 because these tests found problems: the rover drove into the wrong alley, and it clipped an end
 post while turning blind.
+
+### 9. Livox Mid-70 instead of a 360° LiDAR
+
+The Mid-70 is a 3D LiDAR that only looks **ahead** (a 70° cone, not all round). Switch to it in
+the viewer (**LiDAR: Livox Mid-70**) or start the simulator with `--lidar mid70`. The map shows
+its cone as two dashed lines.
+
+**On the rover**, the Mid-70 driver (`livox_ros2_driver`, Livox SDK 1) publishes a 3D point
+cloud. `livox_to_scan` turns it into the 2D scan the navigation uses: it keeps the points
+0.15–1.2 m above the ground (trunks and canopy, not grass or ground) and keeps the nearest one
+in every 0.4° direction. Set `mount_height` and `pitch_deg` to how the sensor is mounted.
+
+```bash
+ros2 run vineyard_nav livox_to_scan --ros-args -p mount_height:=0.6 -p pitch_deg:=0.0
+ros2 launch vineyard_nav mission.launch.py vineyard:=home laser_x:=0.5   # laser_x: Mid-70 ahead of centre
+```
+
+What had to change, because it can't see beside or behind the rover:
+
+| Problem with a cone | Fix (helps the 360° LiDAR too) |
+|---|---|
+| forgot the vines beside it, so "lost the rows" at every row end | remembers each vine until it has driven 2.5 m past it |
+| starting at 20°, it locked onto the neighbouring alley | the rover is always between its two rows: other fits are rejected |
+| a retry in mid-alley guessed a 26° wrong heading from one sparse scan | the row search starts from the pose estimate instead |
+| hit a box in the headland: it was beside the rover, out of view | the headland map remembers 12 s instead of 3 s |
+| retrying a skipped alley drove round the whole vineyard | retries it from the nearer end |
+| (found on the way) a float GPS jump dragged the estimate 0.9 m | right after the rows corrected it, GPS > 2 m off is ignored |
+
+**Results in the simulator:** whole vineyards with and without RTK, obstacles and every sensor
+fault, no collisions, 6–8 cm from the alley centre (360°: about 5 cm). The whole test suite
+runs with either LiDAR: `VINEYARD_LIDAR=mid70 PYTHONPATH=../vineyard_sim python3 -m unittest discover test`.
+
+**Weaker than a 360° LiDAR:** turns take longer (about 27 s instead of 19 s), backing up is
+blind, and A* sometimes offers a very tight way round a person in the middle of an alley; it
+gives up safely and skips the alley. **Not known until the real rover:** how many points it
+really gets at trunk height (the simulator assumes 700 per 0.1 s), the mounting, and sun and
+dust. A small 2D LiDAR at the back would cover backing up.
 
 ## Results (pictures from real simulator runs)
 

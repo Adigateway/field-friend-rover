@@ -14,6 +14,7 @@ Small HTTP server for the browser viewer (standard library only).
   POST /obstacle/remove  {"x": .., "y": ..}             remove the nearest obstacle
   POST /estop            {"on": true|false}
   POST /gps              {"mode": "rtk"|"single"}
+  POST /lidar            {"model": "360"|"mid70"}   360° 2D LiDAR or Livox Mid-70 (70° cone ahead)
   POST /reset            rover back to the start (obstacles stay)
   GET  /faults           the fault modes there are, with what each one simulates
   POST /faults           {"gps": "off", "lidar": "ok", ...}  break a sensor (or the motors) on
@@ -122,6 +123,8 @@ class _Handler(BaseHTTPRequestHandler):
                     sim.world.remove_obstacle_near(float(body['x']), float(body['y']))
                 elif path == '/estop':
                     sim.estop = bool(body.get('on'))
+                elif path == '/lidar':
+                    sim.set_lidar(str(body.get('model', '360')))
                 elif path == '/gps':
                     sim.gps.set_mode(body.get('mode', 'rtk'))
                 elif path == '/faults':

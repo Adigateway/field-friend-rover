@@ -141,6 +141,20 @@ class Mission:
         self._event(t, f'alley {self.legs[self.leg_i]["alley"]} ({self.leg_i + 1}/{len(self.legs)}): '
                        f'following the rows{how}')
 
+    def _seed_rows(self):
+        """Inside an alley with a known pose: tell the row detector where the rows should be."""
+        if not (self.est.has_position and self.est.heading_known):
+            return
+        leg = self.legs[self.leg_i]
+        x, y, yaw = self.est.pose()
+        along, lateral, length = alley_position(leg, x, y, self.headland_offset)
+        if not 0.0 <= along <= length:
+            return
+        a, b = self._xy(leg['from']), self._xy(leg['to'])
+        heading = wrap(yaw - math.atan2(b[1] - a[1], b[0] - a[0]))
+        if abs(heading) < math.radians(40):
+            self.follower.detector.seed(heading, lateral)
+
     def retry(self):
         """After 'failed': try the same step again (e.g. once a person has cleared the way)."""
         if self.phase != 'failed':
@@ -149,6 +163,7 @@ class Mission:
         if self.phase in ('alley', 'detour'):
             self.phase = 'alley'
             self.follower.reset()
+            self._seed_rows()
         elif self.phase == 'exit':
             self._start_exit(self.exit_leg)
         elif self.phase in ('turn', 'approach'):
@@ -393,7 +408,10 @@ class Mission:
         x, y, _ = self.est.pose()
         rest = reorder_legs(self.legs[self.leg_i + 1:], x, y)
         if self.skips[leg['alley']] < 2:
-            rest.append(leg)
+            # try it again from whichever end is nearer then (no drive round the whole vineyard)
+            ex, ey = (rest[-1]['to']['x'], rest[-1]['to']['y']) if rest else (x, y)
+            rest.append(min((leg, reverse_leg(leg)), key=lambda c: math.hypot(c['from']['x'] - ex,
+                                                                               c['from']['y'] - ey)))
         else:
             self.skipped.append(leg['alley'])
             self._event(t, f'alley {leg["alley"]} still blocked: leaving it out')

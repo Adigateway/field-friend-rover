@@ -213,7 +213,11 @@ def expected_modes(n_alleys, approach=False):
     return seq + ['done']
 
 
-def make_sim(seed, rows=4, length=40.0, gps='rtk', offset=0.0, angle=0.0, layout=None):
+def make_sim(seed, rows=4, length=40.0, gps='rtk', offset=0.0, angle=0.0, layout=None, lidar=None):
+    """lidar: '360' or 'mid70' (Livox Mid-70). Default from $VINEYARD_LIDAR, else '360', so
+    the whole test suite can run with either: VINEYARD_LIDAR=mid70 python3 -m unittest ..."""
+    import os
+    lidar = lidar or os.environ.get('VINEYARD_LIDAR', '360')
     from vineyard_sim.sim import Simulation, default_start
     from vineyard_sim.world import Vineyard, generate_spec
     spec = generate_spec(rows=rows, length=length, heading=random.Random(seed).uniform(0, 360))
@@ -223,7 +227,7 @@ def make_sim(seed, rows=4, length=40.0, gps='rtk', offset=0.0, angle=0.0, layout
     x, y, yaw = default_start(world)
     # sideways offset (+ = left) and heading error at the start
     x, y = x - offset * math.sin(yaw), y + offset * math.cos(yaw)
-    return Simulation(world, seed=seed, gps_mode=gps, start=(x, y, yaw + math.radians(angle)))
+    return Simulation(world, seed=seed, gps_mode=gps, start=(x, y, yaw + math.radians(angle)), lidar=lidar)
 
 
 def main():

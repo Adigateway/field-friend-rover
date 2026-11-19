@@ -115,6 +115,17 @@ class RowDetector:
         self.m, self.c_left, self.c_right = 0.0, w / 2, -w / 2   # guess: centred and straight
         self.fresh = True
 
+    def seed(self, heading, offset):
+        """Start from a known geometry instead of searching (e.g. a retry in the middle of an
+        alley, where the pose estimate already knows it): the rover points `heading` rad left of
+        the rows and is `offset` m left of the alley centre. Much safer than guessing from one
+        sparse scan of a narrow-view LiDAR, which can fit a wrong angle and lock onto it."""
+        w = self.p['alley_width']
+        self.m = math.tan(-heading)
+        centre = -offset / math.cos(heading)
+        self.c_left, self.c_right = centre + w / 2, centre - w / 2
+        self.fresh = False
+
     def update(self, points):
         p = self.p
         w = p['alley_width']
@@ -141,6 +152,11 @@ class RowDetector:
                 break
             fm, fl, fr = _fit(left if ok_l else [], right if ok_r else [])
             if abs(fm) > 1.0:                # > 45°: nonsense, keep the old lines
+                break
+            # the rover is always between its two rows: a fit with both rows on one side is the
+            # neighbouring alley (happens with a narrow-view LiDAR that, at an angle, sees that
+            # alley better than its own)
+            if (ok_l and fl < 0.3) or (ok_r and fr > -0.3):
                 break
             m = fm
             cl = fl if ok_l else fr + w
@@ -181,7 +197,9 @@ class RowDetector:
             m = math.tan(math.radians(deg))
             # sideways position of every point relative to a line of this slope through x = 0
             ys = [y - m * x for x, y in box]
-            steps = int(w / 0.05)
+            # candidate alley centres: the rover can't stand on a row, so both rows are at
+            # least `body_y` - 0.1 m (0.3 m) to the side
+            steps = int((w - 2 * (self.p['body_y'] - 0.1)) / 0.05)
             for k in range(-steps // 2, steps // 2 + 1):
                 c = k * 0.05                      # candidate alley centre
                 cl, cr = c + w / 2, c - w / 2

@@ -13,7 +13,7 @@ Sensor callbacks (set them to get data out):
 import math
 import random
 
-from vineyard_sim.sensors import GpsModel, Lidar, OdomModel
+from vineyard_sim.sensors import LIDARS, GpsModel, OdomModel
 
 # Limits taken from odrive_motor_controller.py (wheel radius 0.081 m, track spacing 0.47 m):
 # 0.8 turns/s → 0.41 m/s; on the spot 0.5 turns/s per track → 1.08 rad/s; 2 turns/s² → 1.0 m/s²
@@ -29,6 +29,7 @@ DEFAULTS = {
     'gps_rate': 5.0,        # Hz
     'odom_rate': 20.0,      # Hz (driver publishes /odom every 0.05 s)
     'lidar_rate': 10.0,     # Hz
+    'lidar': '360',         # '360' (2D, all round) or 'mid70' (Livox Mid-70, 70° cone ahead)
     'start': None,          # (x, y, yaw) in vineyard metres; None = before the first alley
 }
 
@@ -103,12 +104,20 @@ class Simulation:
         self.gps = GpsModel(random.Random(rng.random()), p['gps_mode'])
         self.gps.hold_float = self.faults['gps'] == 'float'
         self.odom = OdomModel(random.Random(rng.random()))
-        self.lidar = Lidar(random.Random(rng.random()))
+        self.lidar = LIDARS[p['lidar']](random.Random(rng.random()))
         self.last_gps = None        # dict
         self.last_scan = None       # dict
         self._next = {'gps': 0.0, 'odom': 0.0, 'scan': 0.0}
         self.last_odom = None       # (t, x, y, yaw): the last odometry message that went out
         self._jump = None
+
+    def set_lidar(self, model):
+        """Swap the LiDAR ('360' or 'mid70') without moving the rover."""
+        if model not in LIDARS:
+            raise ValueError(f'unknown LiDAR {model!r} (choose from {sorted(LIDARS)})')
+        self.p['lidar'] = model
+        self.lidar = LIDARS[model](self.lidar.rng)
+        self.last_scan = None
 
     def set_fault(self, sensor, mode):
         if sensor not in FAULTS or mode not in FAULTS[sensor]:
@@ -248,6 +257,7 @@ class Simulation:
                 {'t': r(self.last_odom[0], 2), 'x': r(self.last_odom[1]), 'y': r(self.last_odom[2]),
                  'yaw': r(self.last_odom[3], 4)},
             'faults': dict(self.faults),
+            'lidar_model': self.p['lidar'],
             'gps': gps,
             'gps_mode': self.gps.mode,
             'scan': scan,

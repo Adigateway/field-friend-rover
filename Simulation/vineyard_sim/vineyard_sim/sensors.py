@@ -125,3 +125,45 @@ class Lidar:
             else:
                 ranges.append(max(self.range_min, d + rng.gauss(0.0, self.noise)))
         return ranges
+
+
+class LivoxMid70(Lidar):
+    """Livox Mid-70: a forward-looking cone (70.4°), not a spinning 360° LiDAR. It scans in a
+    non-repetitive rosette, so each 0.1 s frame hits different directions (denser in the middle)
+    and a fixed direction is not covered in every frame. It gives a 3D point cloud; on the rover
+    a converter (vineyard_nav/livox_to_scan.py) keeps the points 0.15-1.2 m above the ground and
+    bins them into a LaserScan over the cone. The simulator produces that LaserScan directly:
+    `rays` random directions per frame, binned into 0.4° beams (empty beam = inf).
+    Range 90 m in the datasheet (10 % reflectivity); 30 m here is plenty and faster."""
+
+    FOV = math.radians(70.4)
+
+    def __init__(self, rng, rays=700, bin_deg=0.4, range_min=0.05, range_max=30.0, noise=0.02,
+                 leaf_hit_prob=0.4, mount_x=0.3):
+        beams = int(round(math.degrees(self.FOV) / bin_deg))
+        super().__init__(rng, beams=beams, range_min=range_min, range_max=range_max, noise=noise,
+                         dropout=0.0, leaf_hit_prob=leaf_hit_prob, mount_x=mount_x)
+        self.angle_min = -self.FOV / 2
+        self.increment = self.FOV / beams
+        self.rays = rays
+
+    def scan(self, world, x, y, yaw):
+        rng = self.rng
+        lx, ly = x + self.mount_x * math.cos(yaw), y + self.mount_x * math.sin(yaw)
+
+        def leaf_hit():
+            return rng.random() < self.leaf_hit_prob
+
+        half = self.FOV / 2
+        ranges = [float('inf')] * self.beams
+        for _ in range(self.rays):
+            # rosette: about half the points spread evenly, the rest crowd towards the middle
+            a = rng.uniform(-half, half) if rng.random() < 0.55 else max(-half, min(half, rng.gauss(0.0, half / 2.5)))
+            i = min(self.beams - 1, int((a + half) / self.increment))
+            d, _ = world.raycast(lx, ly, yaw + a, self.range_max, leaf_hit)
+            if d is not None and d >= self.range_min:
+                ranges[i] = min(ranges[i], d + rng.gauss(0.0, self.noise))
+        return ranges
+
+
+LIDARS = {'360': Lidar, 'mid70': LivoxMid70}

@@ -7,9 +7,12 @@ long lookahead = smooth but slow to correct. No ROS in here: the ROS node, the s
 and the tests all call RowFollower.step().
 
 Point memory: with sparse rows (missing vines, no leaves) a single scan may hold only a few
-trunks. When an odometry pose is given, the points of the last `memory` seconds are kept and
-moved along with the rover, so every trunk seen once keeps counting while it is nearby.
-Odometry drift over 2 s is millimetres, so this is safe.
+trunks. When an odometry pose is given, scans are kept for `memory` seconds, or until the rover
+has driven `memory_distance` m past them, whichever is longer, and moved along with the rover.
+So every trunk seen once keeps counting while it is nearby. This matters most for a LiDAR that
+only looks ahead (Livox Mid-70: 70° cone): it never sees the vines beside the rover, so it
+has to remember them to know where the row ends. Odometry drift over a few metres is
+millimetres to a centimetre or two, so this is safe.
 
 States (RowFollower.state):
   following   both rows seen, driving at full speed
@@ -37,7 +40,9 @@ DEFAULTS = {
     'lost_timeout': 1.5,     # s without rows once they were seen -> lost
     'acquire_timeout': 5.0,  # s to find the rows at all when starting
     'stop_at_end': True,
-    'memory': 2.0,           # s of scans to keep (needs the odometry pose); 0 = off
+    'memory': 2.0,           # s of scans to keep at least (needs the odometry pose); 0 = off
+    'memory_distance': 2.5,  # m: ... and until the rover has driven this far past them
+    'memory_max': 20.0,      # s: never longer than this (standing still)
     'give_up_after': 60.0,   # s blocked by an obstacle before giving up (state 'stuck')
 }
 
@@ -63,17 +68,34 @@ class RowFollower:
         self.acquired = False       # rows seen at least once since reset
         self.estimate = None
         self.target = None          # (x, y) pursuit point in the rover frame
-        self.history = deque()      # (t, odom pose, points in the odom frame)
+        self.history = deque()      # (t, odometer m, points in the odom frame)
+        self.odometer = 0.0         # m driven since reset
+        self._last_pose = None
 
     def _remember(self, points, t, pose):
-        """Add this scan to the memory and return all remembered points in the rover frame."""
+        """Add this scan to the memory and return all remembered points in the rover frame.
+        A scan is stored only after the rover moved 5 cm or 0.5 s passed: standing still, new
+        scans add nothing (but the current scan is always used)."""
+        p = self.p
         x0, y0, a0 = pose
+        if self._last_pose is not None:
+            self.odometer += math.hypot(x0 - self._last_pose[0], y0 - self._last_pose[1])
+        self._last_pose = pose
         c, s = math.cos(a0), math.sin(a0)
-        self.history.append((t, [(x0 + c * x - s * y, y0 + s * x + c * y) for x, y in points]))
-        while self.history and t - self.history[0][0] > self.p['memory']:
-            self.history.popleft()
+        current = [(x0 + c * x - s * y, y0 + s * x + c * y) for x, y in points]
+        last = self.history[-1] if self.history else None
+        stored = last is None or self.odometer - last[1] >= 0.05 or t - last[0] >= 0.5
+        if stored:
+            self.history.append((t, self.odometer, current))
+        while self.history:
+            t0, d0, _ = self.history[0]
+            age, driven = t - t0, self.odometer - d0
+            if age > p['memory_max'] or (age > p['memory'] and driven > p['memory_distance']):
+                self.history.popleft()
+            else:
+                break
         out = []
-        for _, pts in self.history:
+        for pts in [h[2] for h in self.history] + ([] if stored else [current]):
             for gx, gy in pts:
                 dx, dy = gx - x0, gy - y0
                 out.append((c * dx + s * dy, -s * dx + c * dy))

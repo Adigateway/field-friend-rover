@@ -35,7 +35,8 @@ DEFAULTS = {
     'goal_tolerance': 0.25,  # m
     'align_tolerance': 4.0,  # deg
     'margin': 3.0,           # m of map around start and goal
-    'memory': 3.0,           # s of LiDAR scans in the map
+    'memory': 12.0,          # s of LiDAR scans in the map (a turn takes ~15 s; a narrow-view
+                             # LiDAR like the Mid-70 must remember what is now beside it)
     'max_range': 6.0,        # m, LiDAR points further away are not mapped
     'replan_every': 1.0,     # s
     'bubble': 0.45,          # m ahead of the front: never drive into a point there

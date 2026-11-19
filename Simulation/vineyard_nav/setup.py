@@ -27,6 +27,7 @@ setup(
             'follow_row = vineyard_nav.follow_row:main',
             'drive_route = vineyard_nav.drive_route:main',
             'mission = vineyard_nav.mission_node:main',
+            'livox_to_scan = vineyard_nav.livox_to_scan:main',
         ],
     },
 )
