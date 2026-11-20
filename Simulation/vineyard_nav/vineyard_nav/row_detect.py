@@ -19,6 +19,11 @@ How the fit works:
   3. Least-squares fit of both lines at once with one shared slope (rows are parallel).
   4. Repeat 2-3 a few times with a tighter gate.
 If only one row is visible (gap, end of a row) the other is assumed alley_width away.
+
+adapt_width (indoor tests: chairs, walls, boxes at no fixed distance): the first guess finds the
+nearest line on each side at any distance, and alley_width follows the measured width. With
+only one side left (the other one ended or is out of view), the rover keeps following at the
+same distance from the side it still sees.
 """
 import math
 
@@ -34,17 +39,29 @@ DEFAULTS = {
     'iterations': 3,
     'smoothing': 0.5,        # 0 = no smoothing, 0.9 = very smooth (slow)
     'end_x': 0.3,            # m: when neither row has points ahead of this, the row has ended
+    'adapt_width': False,    # measure the width instead of trusting alley_width (indoors)
+    'min_width': 1.0,        # m: with adapt_width, narrower/wider pairs are not a corridor
+    'max_width': 4.0,
+    'width_smoothing': 0.9,  # how slowly the measured width is followed
+    'end_gap': None,         # m: a row only continues ahead up to its first gap longer than
+                             # this (indoors: a wall across the end is not more row). None = off
+    'min_row_length': None,  # m: a side counts only if its points stretch this far along the
+                             # rover (a wall ACROSS the path is short that way). None = off
 }
 
 
-def scan_to_points(ranges, angle_min, increment, mount_x=0.0, range_max=None):
-    """LaserScan ranges -> [(x, y)] in the rover frame (laser mount_x ahead of the centre)."""
+def scan_to_points(ranges, angle_min, increment, mount_x=0.0, range_max=None, mount_y=0.0,
+                   mount_yaw=0.0):
+    """LaserScan ranges -> [(x, y)] in the rover frame. The laser sits mount_x ahead of the
+    centre and mount_y to its left (negative = right), turned mount_yaw (rad, + = left)."""
     pts = []
+    c, s = math.cos(mount_yaw), math.sin(mount_yaw)
     for i, r in enumerate(ranges):
         if r is None or not math.isfinite(r) or (range_max and r >= range_max):
             continue
         a = angle_min + i * increment
-        pts.append((mount_x + r * math.cos(a), r * math.sin(a)))
+        lx, ly = r * math.cos(a), r * math.sin(a)
+        pts.append((mount_x + c * lx - s * ly, mount_y + s * lx + c * ly))
     return pts
 
 
@@ -134,7 +151,9 @@ class RowDetector:
                if p['x_min'] <= x <= x_max and abs(y) <= 1.5 * w
                and not (abs(x) <= p['body_x'] and abs(y) <= p['body_y'])]
         if self.fresh:
-            self._initial_guess(box)
+            if len(box) < p['min_points']:
+                return RowEstimate(self.m, self.c_left, self.c_right, 0, 0, 0.0, -99.0, -99.0, 'none')
+            (self._initial_guess_any_width if p['adapt_width'] else self._initial_guess)(box)
         m, cl, cr = self.m, self.c_left, self.c_right
         left = right = []
         for it in range(p['iterations']):
@@ -147,7 +166,7 @@ class RowDetector:
                     left.append((x, y))
                 elif dr <= dl and dr < gate:
                     right.append((x, y))
-            ok_l, ok_r = len(left) >= p['min_points'], len(right) >= p['min_points']
+            ok_l, ok_r = self._is_row(left), self._is_row(right)
             if not ok_l and not ok_r:
                 break
             fm, fl, fr = _fit(left if ok_l else [], right if ok_r else [])
@@ -162,7 +181,7 @@ class RowDetector:
             cl = fl if ok_l else fr + w
             cr = fr if ok_r else fl - w
 
-        ok_l, ok_r = len(left) >= p['min_points'], len(right) >= p['min_points']
+        ok_l, ok_r = self._is_row(left), self._is_row(right)
         seen = 'both' if ok_l and ok_r else 'left' if ok_l else 'right' if ok_r else 'none'
         if seen == 'both' and abs((cl - cr) - w) > 0.6:
             # implausible width (e.g. an obstacle taken for a row): trust the better side only
@@ -171,6 +190,9 @@ class RowDetector:
                 cr = cl - w
             else:
                 cl = cr + w
+        if seen == 'both' and p['adapt_width'] and p['min_width'] <= cl - cr <= p['max_width']:
+            k = p['width_smoothing']
+            p['alley_width'] = k * w + (1 - k) * (cl - cr)
         if seen != 'none':
             a = 0.0 if self.fresh else p['smoothing']
             self.m = a * self.m + (1 - a) * m
@@ -183,8 +205,90 @@ class RowDetector:
         rms = math.sqrt(sum(res) / len(res)) if res else 0.0   # how scattered the row points are
         return RowEstimate(self.m, self.c_left, self.c_right, len(left) if ok_l else 0,
                            len(right) if ok_r else 0, rms,
-                           max((x for x, _ in left), default=-99.0) if ok_l else -99.0,
-                           max((x for x, _ in right), default=-99.0) if ok_r else -99.0, seen)
+                           self._ahead(left) if ok_l else -99.0,
+                           self._ahead(right) if ok_r else -99.0, seen)
+
+    def _is_row(self, side):
+        """Enough points, and (with min_row_length) stretched along the rover's direction."""
+        p = self.p
+        if len(side) < p['min_points']:
+            return False
+        if p['min_row_length'] is None:
+            return True
+        xs = sorted(x for x, _ in side)
+        gap = p['end_gap'] or float('inf')
+        start = end = xs[0]
+        best = 0.0
+        for x in xs[1:]:
+            if x - end > gap:
+                start = x
+            end = x
+            best = max(best, end - start)
+        return best >= p['min_row_length']
+
+    def _ahead(self, side):
+        """How far ahead the row on this side reaches: its furthest point, or with end_gap, the
+        end of the first stretch without a gap longer than end_gap."""
+        gap = self.p['end_gap']
+        xs = sorted(x for x, _ in side)
+        if not xs:
+            return -99.0
+        if gap is None:
+            return xs[-1]
+        end = xs[0]
+        for x in xs[1:]:
+            if x - end > gap:
+                break
+            end = x
+        return end
+
+    def _initial_guess_any_width(self, box):
+        """Width unknown: for each heading, the nearest line on the left and on the right
+        (the closest 10 cm band with enough points), scored by how many points lie on them."""
+        p = self.p
+        gate, w0, near = p['gate'] / 2, p['alley_width'], p['body_y'] - 0.1
+        best = None
+        for deg in range(-30, 31, 2):
+            m = math.tan(math.radians(deg))
+            ys = [y - m * x for x, y in box]
+            sides = []
+            for sign in (1, -1):
+                bins = {}
+                for v in ys:
+                    d = sign * v
+                    if near <= d <= p['max_width']:
+                        bins[int(d / 0.1)] = bins.get(int(d / 0.1), 0) + 1
+                c = None
+                for k in sorted(bins):
+                    if bins[k] + bins.get(k + 1, 0) >= p['min_points']:
+                        band = [sign * v for v in ys if k * 0.1 <= sign * v < (k + 2) * 0.1]
+                        c = sign * sum(band) / len(band)
+                        break
+                sides.append(c)
+            cl, cr = sides
+            if cl is not None and cr is not None and not p['min_width'] <= cl - cr <= p['max_width']:
+                # too narrow/wide for a corridor: keep the side with more points
+                nl = sum(1 for v in ys if abs(v - cl) < gate)
+                nr = sum(1 for v in ys if abs(v - cr) < gate)
+                cl, cr = (cl, None) if nl >= nr else (None, cr)
+            if cl is None and cr is None:
+                continue
+            score = sum(1 for v in ys if (cl is not None and abs(v - cl) < gate)
+                        or (cr is not None and abs(v - cr) < gate))
+            score += 0.5 * (cl is not None and cr is not None)          # prefer both sides on ties
+            if best is None or score > best[0] or (score == best[0] and abs(deg) < abs(best[1])):
+                best = (score, deg, cl, cr)
+        if best is None:
+            return
+        _, deg, cl, cr = best
+        self.m = math.tan(math.radians(deg))
+        if cl is not None and cr is not None:
+            self.p['alley_width'] = cl - cr
+        elif cl is not None:
+            cr = cl - w0
+        else:
+            cl = cr + w0
+        self.c_left, self.c_right = cl, cr
 
     def _initial_guess(self, box):
         """No previous lines to go on: try headings ±30° and centre offsets ±alley_width/2

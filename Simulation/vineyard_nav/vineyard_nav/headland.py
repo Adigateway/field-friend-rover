@@ -49,6 +49,7 @@ DEFAULTS = {
     'soft_radius': 1.0,
     'alley_width': 2.2,      # for the row detector used when aligning
     'smooth_clearance': 0.6, # m: path smoothing keeps at least this far from everything
+    'look_at_rows': True,    # at the goal: line up by the rows (vineyard); False = by odometry only
 }
 
 
@@ -199,6 +200,9 @@ class HeadlandTurn:
             err = wrap(self.align_yaw - yaw)
             if abs(err) >= tol:
                 return 0.0, math.copysign(min(p['turn_rate'], max(0.15, abs(err))), err)
+            if not p['look_at_rows']:
+                self.state, self.align_source = 'done', 'estimate'
+                return 0.0, 0.0
             self.state, self.look_scans = 'look', 0
             self.aligner.reset()
             return 0.0, 0.0

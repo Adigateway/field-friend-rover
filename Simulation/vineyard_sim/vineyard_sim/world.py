@@ -25,7 +25,7 @@ import random
 from vineyard_sim.geo import to_latlon, to_local
 
 # Kinds the rover can crash into. Leaves only block the LiDAR (sometimes), not the rover.
-SOLID = ('trunk', 'post', 'anchor', 'obstacle')
+SOLID = ('trunk', 'post', 'anchor', 'obstacle', 'wall')
 
 DEFAULT_LAYOUT = {
     'plant_spacing': 1.1,        # m between vines in a row
@@ -285,3 +285,23 @@ class Vineyard:
                         for o in self.objects if o is not None],
             'version': self.version,
         }
+
+
+class Room(Vineyard):
+    """Indoors: walls and boxes/chairs instead of vine rows (for corridor tests).
+    walls: [(x0, y0, x1, y1)], drawn as a chain of small solid circles the LiDAR sees;
+    boxes: [(x, y, r)], e.g. a chair seat ~0.22, a person ~0.25."""
+
+    def __init__(self, walls=(), boxes=(), name='room', lat=DEFAULT_LAT, lon=DEFAULT_LON):
+        self.spec = {'name': name, 'origin': {'lat': lat, 'lon': lon}, 'rows': []}
+        self.name = name
+        self.lat0, self.lon0 = lat, lon
+        self.layout = dict(DEFAULT_LAYOUT)
+        self.rows = []
+        self.objects, self.grid, self.version = [], {}, 0
+        for x0, y0, x1, y1 in walls:
+            n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 0.1))
+            for i in range(n + 1):
+                self.add(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.06, 'wall')
+        for x, y, r in boxes:
+            self.add(x, y, r, 'post')

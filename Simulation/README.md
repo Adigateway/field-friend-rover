@@ -25,7 +25,8 @@ runs and is tested on a laptop without ROS.
 | 6 | Mission manager: run the whole route by itself (on ROS) | done |
 | 7 | Blocked in an alley: go around with A* (asks you) or skip the alley | done |
 | 8 | Broken sensors: test faults from the viewer, rover stops or drives on safely | done |
-| 9 | Livox Mid-70 (70° cone) instead of a 360° LiDAR | works in the simulator |
+| 9 | Livox Mid-70 (70° cone) instead of a 360° LiDAR | works in the simulator; driver runs on the Jetson |
+| 10 | Indoor test mode: follow two rows of chairs / one wall, A* round obstacles, web page with STOP | simulator + Jetson (motors off) |
 
 ## How it works
 
@@ -177,6 +178,69 @@ blind, and A* sometimes offers a very tight way round a person in the middle of 
 gives up safely and skips the alley. **Not known until the real rover:** how many points it
 really gets at trunk height (the simulator assumes 700 per 0.1 s), the mounting, and sun and
 dust. A small 2D LiDAR at the back would cover backing up.
+
+### 10. Indoor test mode (no vineyard needed)
+
+For testing in a room: put two rows of anything (chairs, boxes, bins) or use a wall. The rover:
+
+- **two sides:** fits a straight line through the points on each side (least squares, the same
+  as in the vineyard) and follows the line halfway between them. The width is measured.
+- **one side:** if one side ends (or there is only a wall), it keeps the same distance from the
+  side it still sees (0.8 m if it never saw two).
+- **obstacle in the way:** slows down, stops 0.5 m in front of it, waits 3 s, then goes round
+  it with A* if there is room *between the two side lines*; otherwise it stops after 30 s
+  ("no way round").
+- **end:** stops when the rows end, or when it sees nothing on either side.
+
+It is controlled from a web page (`http://<rover>:8095`): a live top view of what it sees
+(points, the two fitted lines, the middle line, the A* path), **START**, a big **STOP**
+(also <kbd>Space</kbd>) and the speed (0.05–0.2 m/s).
+
+Safety, on top of whatever the follower wants (`corridor.py`, CorridorRunner):
+
+| Check | What happens |
+|---|---|
+| STOP on the page, Space, red e-stop on the rover | stops at once; START needed again |
+| page closed, hidden, or no connection for 1 s | stops |
+| no e-stop signal (Robot Brain bridge not running) | refuses to start / stops |
+| no LiDAR scan or no odometry for 0.5 s | stops |
+| anything within 0.35 m in front | no forward speed |
+| anything beside the rover within the swing of its corners | no turning |
+| always | never backwards (the Mid-70 can't see behind), never faster than 0.2 m/s |
+
+The Mid-70 sits on one front corner and only looks ahead, so things near the other front corner
+and beside the rover drop out of view before it reaches them. Everything seen within 2.5 m is
+therefore remembered (up to 12 s) until the LiDAR sees *through* that spot; the stop, the front
+box and the turning guard all use that memory. A* keeps the rover's **corners** clear (half its
+diagonal + 5 cm), so going round needs a wide space: about **3.5–4 m between the two rows**
+for a 0.7 m wide rover and a small box. In a 2.2 m corridor it stops instead.
+
+Tested in a simulated room (`test/test_corridor.py`, 13 tests, and 48 extra runs with the LiDAR
+on the front corner and in the middle): two rows, one side ending, a wall, a wall across the
+end, boxes to go round, no way round, STOP, closed page, e-stop, LiDAR lost, a person stepping
+in front: **no collisions**. On the Jetson Nano one scan takes about 50 ms (limit 100 ms).
+
+**Try it on the laptop** (same page, a simulated room):
+
+```bash
+cd Simulation/vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.corridor_sim --layout obstacle
+```
+
+Then open http://localhost:8095 (the rover's page) and http://localhost:8090 (the room from
+above; click to drop an obstacle, Space = e-stop). Layouts: `chairs`, `one-side`, `wall`,
+`obstacle`.
+
+**On the rover** (inside the container, three terminals):
+
+```bash
+source /root/aditya_ws/install/setup.bash && ros2 launch /root/aditya_ws/src/fieldfriend/launch/fieldfriend.launch.py   # motors, odometry, e-stop
+source /root/livox_ws/install/setup.bash && ros2 launch livox_ros2_driver livox_lidar_launch.py
+source /root/sim_ws/install/setup.bash && ros2 launch vineyard_nav indoor.launch.py laser_x:=0.3 laser_y:=-0.3 mount_height:=0.72 pitch_deg:=-1.2
+```
+
+`laser_x` / `laser_y`: where the Mid-70 is, metres ahead of the rover centre / to its left
+(right is negative). The height (0.72 m) and tilt (1.2° up) were measured from the floor in
+the point cloud on 2026-11-20.
 
 ## Results (pictures from real simulator runs)
 

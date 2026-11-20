@@ -43,6 +43,8 @@ DEFAULTS = {
     'memory': 2.0,           # s of scans to keep at least (needs the odometry pose); 0 = off
     'memory_distance': 2.5,  # m: ... and until the rover has driven this far past them
     'memory_max': 20.0,      # s: never longer than this (standing still)
+    'thin': None,            # m: keep one remembered point per square this big (speed on a
+                             # Jetson Nano: the same trunk is hit again in every scan)
     'give_up_after': 60.0,   # s blocked by an obstacle before giving up (state 'stuck')
 }
 
@@ -111,6 +113,11 @@ class RowFollower:
         scan = points                               # this scan only, for the obstacle check
         if pose is not None and p['memory'] > 0:
             points = self._remember(points, t, pose)
+            if p['thin']:
+                g, cells = p['thin'], {}
+                for pt in points:
+                    cells.setdefault((int(pt[0] // g), int(pt[1] // g)), pt)
+                points = list(cells.values())
         est = self.detector.update(points)
         self.estimate = est
         if self.last_seen is None:

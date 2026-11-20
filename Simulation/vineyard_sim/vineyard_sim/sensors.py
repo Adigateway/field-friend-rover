@@ -97,7 +97,7 @@ class Lidar:
     +inf where nothing was hit."""
 
     def __init__(self, rng, beams=360, range_min=0.15, range_max=12.0, noise=0.01,
-                 dropout=0.01, leaf_hit_prob=0.4, mount_x=0.3):
+                 dropout=0.01, leaf_hit_prob=0.4, mount_x=0.3, mount_y=0.0):
         self.rng = rng
         self.beams = beams
         self.angle_min = -math.pi
@@ -108,10 +108,16 @@ class Lidar:
         self.dropout = dropout
         self.leaf_hit_prob = leaf_hit_prob
         self.mount_x = mount_x              # m in front of the rover centre
+        self.mount_y = mount_y              # m to the left of it (negative = right)
+
+    def origin(self, x, y, yaw):
+        """Where the LiDAR is, for a rover at (x, y, yaw)."""
+        c, s = math.cos(yaw), math.sin(yaw)
+        return x + c * self.mount_x - s * self.mount_y, y + s * self.mount_x + c * self.mount_y
 
     def scan(self, world, x, y, yaw):
         rng = self.rng
-        lx, ly = x + self.mount_x * math.cos(yaw), y + self.mount_x * math.sin(yaw)
+        lx, ly = self.origin(x, y, yaw)
 
         def leaf_hit():
             return rng.random() < self.leaf_hit_prob
@@ -139,17 +145,17 @@ class LivoxMid70(Lidar):
     FOV = math.radians(70.4)
 
     def __init__(self, rng, rays=700, bin_deg=0.4, range_min=0.05, range_max=30.0, noise=0.02,
-                 leaf_hit_prob=0.4, mount_x=0.3):
+                 leaf_hit_prob=0.4, mount_x=0.3, mount_y=0.0):
         beams = int(round(math.degrees(self.FOV) / bin_deg))
         super().__init__(rng, beams=beams, range_min=range_min, range_max=range_max, noise=noise,
-                         dropout=0.0, leaf_hit_prob=leaf_hit_prob, mount_x=mount_x)
+                         dropout=0.0, leaf_hit_prob=leaf_hit_prob, mount_x=mount_x, mount_y=mount_y)
         self.angle_min = -self.FOV / 2
         self.increment = self.FOV / beams
         self.rays = rays
 
     def scan(self, world, x, y, yaw):
         rng = self.rng
-        lx, ly = x + self.mount_x * math.cos(yaw), y + self.mount_x * math.sin(yaw)
+        lx, ly = self.origin(x, y, yaw)
 
         def leaf_hit():
             return rng.random() < self.leaf_hit_prob

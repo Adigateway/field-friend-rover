@@ -56,17 +56,52 @@ def cloud_to_ranges(points, mount_height=0.6, pitch_deg=0.0, min_height=0.15, ma
     return -half, inc, ranges
 
 
+def cloud_to_ranges_np(xyz, mount_height=0.6, pitch_deg=0.0, min_height=0.15, max_height=1.2,
+                       bin_deg=0.4, fov_deg=70.4, range_min=0.05, range_max=30.0):
+    """Same as cloud_to_ranges, with numpy (xyz: N x 3 array). ~100x faster: a Mid-70 frame
+    has 10,000 points, too many for a plain Python loop on a Jetson Nano at 10 Hz."""
+    import numpy as np
+    fov = math.radians(fov_deg)
+    beams = int(round(fov_deg / bin_deg))
+    inc, half = fov / beams, fov / 2
+    xyz = xyz[np.isfinite(xyz).all(axis=1)]
+    cp, sp = math.cos(math.radians(pitch_deg)), math.sin(math.radians(pitch_deg))
+    x, y, z = xyz[:, 0], xyz[:, 1], xyz[:, 2]
+    xl, zl = cp * x + sp * z, -sp * x + cp * z
+    h = mount_height + zl
+    d = np.hypot(xl, y)
+    a = np.arctan2(y, xl)
+    keep = (h >= min_height) & (h <= max_height) & (d >= range_min) & (d <= range_max) & (a >= -half) & (a < half)
+    i = np.minimum(beams - 1, ((a[keep] + half) / inc).astype(int))
+    ranges = np.full(beams, np.inf)
+    np.minimum.at(ranges, i, d[keep])
+    return -half, inc, ranges.tolist()
+
+
+def cloud_xyz(msg):
+    """x, y, z of a PointCloud2 (float32 fields) as an N x 3 numpy array, without a Python loop."""
+    import numpy as np
+    off = {f.name: f.offset for f in msg.fields}
+    n = msg.width * msg.height
+    raw = np.frombuffer(bytes(msg.data), dtype=np.uint8).reshape(n, msg.point_step)
+    out = np.empty((n, 3), dtype=np.float32)
+    for k, name in enumerate(('x', 'y', 'z')):
+        out[:, k] = raw[:, off[name]:off[name] + 4].copy().view('<f4' if not msg.is_bigendian else '>f4')[:, 0]
+    return out
+
+
 def main(args=None):
     import rclpy
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
     from sensor_msgs.msg import LaserScan, PointCloud2
-    from sensor_msgs_py import point_cloud2
 
     class LivoxToScan(Node):
         def __init__(self):
             super().__init__('livox_to_scan')
-            self.cfg = {k: float(self.declare_parameter(k, v).value) for k, v in DEFAULTS.items()}
+            from rcl_interfaces.msg import ParameterDescriptor
+            dyn = ParameterDescriptor(dynamic_typing=True)          # "1" and "1.0" both work
+            self.cfg = {k: float(self.declare_parameter(k, v, dyn).value) for k, v in DEFAULTS.items()}
             self.frame = self.declare_parameter('frame_id', 'laser').value
             self.pub = self.create_publisher(LaserScan, self.declare_parameter('output', '/scan').value, 10)
             topic = self.declare_parameter('input', '/livox/lidar').value
@@ -75,8 +110,7 @@ def main(args=None):
                                    f'{self.cfg["max_height"]} m above the ground')
 
         def _on_cloud(self, msg):
-            pts = point_cloud2.read_points(msg, field_names=('x', 'y', 'z'), skip_nans=True)
-            a0, inc, ranges = cloud_to_ranges(((p[0], p[1], p[2]) for p in pts), **self.cfg)
+            a0, inc, ranges = cloud_to_ranges_np(cloud_xyz(msg), **self.cfg)
             scan = LaserScan()
             scan.header.stamp = msg.header.stamp
             scan.header.frame_id = self.frame

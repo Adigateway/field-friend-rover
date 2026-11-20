@@ -30,6 +30,7 @@ DEFAULTS = {
     'odom_rate': 20.0,      # Hz (driver publishes /odom every 0.05 s)
     'lidar_rate': 10.0,     # Hz
     'lidar': '360',         # '360' (2D, all round) or 'mid70' (Livox Mid-70, 70° cone ahead)
+    'lidar_mount': (0.3, 0.0),  # m: LiDAR ahead of the rover centre, and to its left
     'start': None,          # (x, y, yaw) in vineyard metres; None = before the first alley
 }
 
@@ -104,7 +105,8 @@ class Simulation:
         self.gps = GpsModel(random.Random(rng.random()), p['gps_mode'])
         self.gps.hold_float = self.faults['gps'] == 'float'
         self.odom = OdomModel(random.Random(rng.random()))
-        self.lidar = LIDARS[p['lidar']](random.Random(rng.random()))
+        self.lidar = LIDARS[p['lidar']](random.Random(rng.random()), mount_x=p['lidar_mount'][0],
+                                        mount_y=p['lidar_mount'][1])
         self.last_gps = None        # dict
         self.last_scan = None       # dict
         self._next = {'gps': 0.0, 'odom': 0.0, 'scan': 0.0}
@@ -116,7 +118,7 @@ class Simulation:
         if model not in LIDARS:
             raise ValueError(f'unknown LiDAR {model!r} (choose from {sorted(LIDARS)})')
         self.p['lidar'] = model
-        self.lidar = LIDARS[model](self.lidar.rng)
+        self.lidar = LIDARS[model](self.lidar.rng, mount_x=self.lidar.mount_x, mount_y=self.lidar.mount_y)
         self.last_scan = None
 
     def set_fault(self, sensor, mode):
@@ -239,7 +241,7 @@ class Simulation:
         scan = None
         if self.last_scan:
             sx, sy, syaw = self.last_scan['pose']
-            scan = {'t': r(self.last_scan['t'], 2), 'pose': [r(sx), r(sy), r(syaw, 4)], 'mount_x': self.lidar.mount_x,
+            scan = {'t': r(self.last_scan['t'], 2), 'pose': [r(sx), r(sy), r(syaw, 4)], 'mount_x': self.lidar.mount_x, 'mount_y': self.lidar.mount_y,
                     'angle_min': self.lidar.angle_min, 'increment': self.lidar.increment,
                     'ranges': [None if math.isinf(d) else r(d) for d in self.last_scan['ranges']]}
         gps = dict(self.last_gps) if self.last_gps else None

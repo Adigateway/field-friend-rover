@@ -35,5 +35,25 @@ class LivoxToScanTest(unittest.TestCase):
         self.assertAlmostEqual(min(r), 3.0, places=6)
 
 
+    def test_numpy_version_gives_the_same(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('numpy not installed')
+        from vineyard_nav.livox_to_scan import cloud_to_ranges_np
+        import random
+        rng = random.Random(1)
+        pts = [(rng.uniform(-1, 12), rng.uniform(-6, 6), rng.uniform(-1, 1.5)) for _ in range(5000)]
+        pts += [(0.0, 0.0, 0.0), (float('nan'), 1.0, 0.0)]
+        for kw in ({}, {'pitch_deg': 3.0, 'mount_height': 0.72}):
+            a, ia, ra = cloud_to_ranges(pts, **kw)
+            b, ib, rb = cloud_to_ranges_np(np.array(pts), **kw)
+            self.assertAlmostEqual(a, b)
+            self.assertAlmostEqual(ia, ib)
+            self.assertEqual(len(ra), len(rb))
+            for u, v in zip(ra, rb):
+                self.assertTrue((math.isinf(u) and math.isinf(v)) or abs(u - v) < 1e-9, (u, v))
+
+
 if __name__ == '__main__':
     unittest.main()

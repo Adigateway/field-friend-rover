@@ -166,6 +166,8 @@
     if (!world || W() < 10 || H() < 10) return;
     var xs = [], ys = [];
     world.rows.forEach(function (r) { xs.push(r[0], r[2]); ys.push(r[1], r[3]); });
+    if (!world.rows.length) world.objects.forEach(function (o) { xs.push(o[0]); ys.push(o[1]); });   // a room
+    if (!xs.length) { xs.push(0); ys.push(0); }
     if (state) { xs.push(state.truth.x); ys.push(state.truth.y); }
     var x0 = Math.min.apply(null, xs) - 5, x1 = Math.max.apply(null, xs) + 5;
     var y0 = Math.min.apply(null, ys) - 5, y1 = Math.max.apply(null, ys) + 5;
@@ -339,8 +341,9 @@
     if (show('s-odom')) line(odomPath, C.odom, 1.5, [5, 4]);
     if (show('s-gps')) gpsPts.forEach(function (g) { circle(g[0], g[1], 0.04, g[3] === 'rtk_fixed' ? C.ok : C.gps); });
     if (show('s-scan') && state.scan) {
-      var sc = state.scan, px = sc.pose[0] + sc.mount_x * Math.cos(sc.pose[2]),
-          py = sc.pose[1] + sc.mount_x * Math.sin(sc.pose[2]);
+      var sc = state.scan, my = sc.mount_y || 0,
+          px = sc.pose[0] + sc.mount_x * Math.cos(sc.pose[2]) - my * Math.sin(sc.pose[2]),
+          py = sc.pose[1] + sc.mount_x * Math.sin(sc.pose[2]) + my * Math.cos(sc.pose[2]);
       var span = sc.increment * sc.ranges.length;
       if (span < 6) {                       // a cone (Mid-70): draw its edges
         [sc.angle_min, sc.angle_min + span].forEach(function (a0) {

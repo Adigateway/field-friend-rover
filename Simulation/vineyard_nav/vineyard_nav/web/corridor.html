@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rover Indoor Test</title>
+<style>
+  :root {
+    --bg: #f5f5f2; --panel: #ffffff; --text: #1d2220; --muted: #66706b; --line: #dcdcd5;
+    --ground: #eceae2; --grid: #dedad0; --pts: #2f6fdb; --rows: #1f9d55; --mid: #e07b00;
+    --path: #d23b3b; --rover: #1d2220; --bubble: rgba(210, 59, 59, 0.18); --cone: rgba(47, 111, 219, 0.5);
+    --go: #1f9d55; --stop: #d42a2a; --warn: #b7791f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141716; --panel: #1c201e; --text: #e7e9e5; --muted: #9ba39e; --line: #2e3431;
+      --ground: #191c1b; --grid: #262a28; --pts: #6aa5ff; --rows: #46c97a; --mid: #ffa53a;
+      --path: #ff6a6a; --rover: #e7e9e5; --bubble: rgba(255, 106, 106, 0.2); --cone: rgba(106, 165, 255, 0.5);
+      --go: #2fb466; --stop: #e5393a; --warn: #e0a640;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+               font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; height: 100%; }
+  #map { flex: 1; position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; background: var(--ground); }
+  #side { width: 330px; padding: 16px; background: var(--panel); border-left: 1px solid var(--line);
+          overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  h1 { font-size: 17px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  button { font: inherit; border: none; border-radius: 10px; cursor: pointer; color: #fff; }
+  #stop { background: var(--stop); font-size: 26px; font-weight: 800; letter-spacing: .06em;
+          padding: 22px 0; width: 100%; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+  #stop:active { transform: translateY(2px); box-shadow: none; }
+  #start { background: var(--go); font-size: 18px; font-weight: 700; padding: 14px 0; width: 100%; }
+  #start:disabled { opacity: .45; cursor: not-allowed; }
+  #state { font-size: 20px; font-weight: 700; }
+  #state.running { color: var(--go); } #state.stopped { color: var(--stop); }
+  #reason { color: var(--muted); min-height: 1.4em; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .bad { color: var(--stop); font-weight: 600; } .warn { color: var(--warn); } .ok { color: var(--go); }
+  label { display: flex; align-items: center; gap: 8px; }
+  input[type=range] { flex: 1; }
+  #conn { position: absolute; left: 12px; top: 12px; padding: 6px 10px; border-radius: 8px; display: none;
+          background: var(--stop); color: #fff; font-weight: 700; }
+  #legend { position: absolute; left: 12px; bottom: 12px; background: var(--panel); border: 1px solid var(--line);
+            border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 1.6; }
+  .sw { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  .help { color: var(--muted); font-size: 12px; }
+  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  @media (max-width: 760px) {
+    #app { flex-direction: column; } #map { height: 55vh; flex: none; }
+    #side { width: 100%; border-left: none; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map">
+    <canvas id="c"></canvas>
+    <div id="conn">NOT CONNECTED: the rover stops by itself</div>
+    <div id="legend">
+      <div><span class="sw" style="background:var(--pts);height:6px;width:6px;border-radius:3px"></span>LiDAR points (now + remembered)</div>
+      <div><span class="sw" style="background:var(--rows)"></span>the two sides (regression lines)</div>
+      <div><span class="sw" style="background:var(--mid)"></span>middle line it follows</div>
+      <div><span class="sw" style="background:var(--path)"></span>A* way round an obstacle</div>
+    </div>
+  </div>
+  <div id="side">
+    <div>
+      <h1>Rover indoor test</h1>
+      <div class="sub">Follows the middle between two sides, or one side. Goes round obstacles with A*.</div>
+    </div>
+    <button id="stop">STOP</button>
+    <button id="start">START</button>
+    <div>
+      <div id="state">–</div>
+      <div id="reason"></div>
+    </div>
+    <label>Speed <input id="speed" type="range" min="0.05" max="0.2" step="0.01" value="0.15"> <span id="speedv"></span></label>
+    <table>
+      <tr><td>Doing</td><td id="mode">–</td></tr>
+      <tr><td>Command</td><td id="cmd">–</td></tr>
+      <tr><td>Width between sides</td><td id="width">–</td></tr>
+      <tr><td>Obstacle ahead</td><td id="obst">–</td></tr>
+      <tr><td>E-stop</td><td id="estop">–</td></tr>
+      <tr><td>LiDAR / odometry</td><td id="sensors">–</td></tr>
+    </table>
+    <div class="help">
+      <kbd>Space</kbd> = STOP. The rover also stops by itself if this page is closed, hidden or loses
+      connection for 1 s, at the end of the row, if it sees nothing on either side, if the LiDAR or
+      odometry stop, or if the e-stop is pressed. It never drives backwards.
+      <br><br>Keep the red button on the rover in reach.
+    </div>
+    <div class="sub" id="info"></div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+  var st = null, connected = false, speedTouched = 0;
+  var css, C = {};
+  function colors() {
+    css = getComputedStyle(document.documentElement);
+    ['--ground', '--grid', '--pts', '--rows', '--mid', '--path', '--rover', '--bubble', '--cone', '--muted', '--stop']
+      .forEach(function (n) { C[n.slice(2)] = css.getPropertyValue(n).trim(); });
+  }
+  colors();
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colors);
+
+  function post(url, body) {
+    return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                       body: JSON.stringify(body || {})}).then(function (r) { return r.json(); });
+  }
+  function stopNow(reason) { post('/stop', reason ? {reason: reason} : {}).catch(function () {}); }
+
+  document.getElementById('stop').onclick = function () { stopNow(); };
+  document.getElementById('start').onclick = function () {
+    post('/start').then(function (r) { if (!r.ok) document.getElementById('reason').textContent = r.message; });
+  };
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space') { e.preventDefault(); stopNow(); }
+  });
+  // a hidden page can't be watched: stop (browsers also slow down hidden pages)
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopNow('web page hidden');
+  });
+  window.addEventListener('pagehide', function () {
+    navigator.sendBeacon && navigator.sendBeacon('/stop', JSON.stringify({reason: 'web page closed'}));
+  });
+  var speed = document.getElementById('speed');
+  function showSpeed() { document.getElementById('speedv').textContent = (+speed.value).toFixed(2) + ' m/s'; }
+  speed.oninput = function () { showSpeed(); speedTouched = Date.now(); };
+  speed.onchange = function () { post('/speed', {v: +speed.value}); speedTouched = Date.now(); };
+  showSpeed();
+
+  // ── polling = heartbeat ─────────────────────────────────────────────────────
+  function poll() {
+    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 800);
+    fetch('/state', {signal: ctl.signal}).then(function (r) { return r.json(); }).then(function (s) {
+      st = s; connected = true; panel();
+    }).catch(function () { connected = false; panel(); })
+      .then(function () { clearTimeout(timer); setTimeout(poll, 150); });
+  }
+
+  function set(id, text, cls) { var e = document.getElementById(id); e.textContent = text; e.className = cls || ''; }
+  function panel() {
+    document.getElementById('conn').style.display = connected ? 'none' : 'block';
+    if (!st) return;
+    var running = st.state === 'running';
+    set('state', running ? 'DRIVING' : 'STOPPED', running ? 'running' : 'stopped');
+    document.getElementById('reason').textContent = connected ? (st.reason || (st.view && st.view.note) || '') : 'no connection to the rover';
+    document.getElementById('start').disabled = running || !connected;
+    var v = st.view || {};
+    set('mode', running ? (v.mode || '–') + (v.note ? ' · ' + v.note : '') : '–');
+    set('cmd', st.cmd[0].toFixed(2) + ' m/s · ' + st.cmd[1].toFixed(2) + ' rad/s' + (st.too_close ? ' · TOO CLOSE' : ''),
+        st.too_close ? 'warn' : '');
+    set('width', v.lines && v.lines.seen === 'both' && v.width ? v.width.toFixed(2) + ' m' : '–');
+    set('obst', v.obstacle != null ? v.obstacle.toFixed(2) + ' m' : 'none', v.obstacle != null ? 'warn' : '');
+    var ea = st.ages.estop;
+    set('estop', st.estop ? 'PRESSED' : (ea == null || ea > 1 ? 'NO SIGNAL' : 'released'),
+        st.estop || ea == null || ea > 1 ? 'bad' : 'ok');
+    var sa = st.ages.scan, oa = st.ages.odom;
+    var sensorsOk = sa != null && sa < 0.5 && oa != null && oa < 0.5;
+    set('sensors', (sa == null ? 'no scan' : 'scan ' + sa.toFixed(1) + ' s') + ' · ' + (oa == null ? 'no odom' : 'odom ' + oa.toFixed(1) + ' s'),
+        sensorsOk ? 'ok' : 'bad');
+    speed.max = st.max_speed;
+    if (Date.now() - speedTouched > 2000) { speed.value = st.speed; showSpeed(); }
+    var i = st.info || {};
+    document.getElementById('info').textContent = 'Rover ' + st.rover.length + ' × ' + st.rover.width + ' m' +
+      (i.laser ? ' · LiDAR ' + i.laser[0] + ' m ahead, ' + i.laser[1] + ' m left of centre' : '') +
+      (i.source ? ' · ' + i.source : '');
+  }
+
+  // ── drawing (rover frame: x ahead = up, y left = left) ─────────────────────
+  var view = {ahead: 6.5, behind: 1.5};
+  function resize() {
+    var r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * d); canvas.height = Math.round(r.height * d);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+  function W() { return canvas.getBoundingClientRect().width; }
+  function H() { return canvas.getBoundingClientRect().height; }
+  function scale() { return Math.min(H() / (view.ahead + view.behind), W() / 8); }
+  function X(x, y) { return W() / 2 - y * scale(); }
+  function Y(x, y) { return H() - (x + view.behind) * scale(); }
+  function line(a, b, color, width, dash) {
+    ctx.beginPath(); ctx.moveTo(X(a[0], a[1]), Y(a[0], a[1])); ctx.lineTo(X(b[0], b[1]), Y(b[0], b[1]));
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+  }
+  function draw() {
+    requestAnimationFrame(draw);
+    ctx.fillStyle = C.ground; ctx.fillRect(0, 0, W(), H());
+    var s = scale();
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath();
+    for (var gx = -Math.ceil(view.behind); gx <= view.ahead; gx++) { ctx.moveTo(0, Y(gx, 0)); ctx.lineTo(W(), Y(gx, 0)); }
+    for (var gy = -6; gy <= 6; gy++) { ctx.moveTo(X(0, gy), 0); ctx.lineTo(X(0, gy), H()); }
+    ctx.stroke();
+    ctx.fillStyle = C.muted; ctx.font = '11px sans-serif';
+    for (gx = 1; gx <= view.ahead; gx++) ctx.fillText(gx + ' m', X(gx, 0) + 4, Y(gx, 0) - 3);
+    if (!st) return;
+    var v = st.view || {}, rv = st.rover, i = st.info || {};
+    // LiDAR cone
+    if (i.laser) {
+      var lx = i.laser[0], ly = i.laser[1], half = (i.fov_deg || 70.4) / 2 * Math.PI / 180, yaw = (i.laser_yaw_deg || 0) * Math.PI / 180;
+      [-half, half].forEach(function (a) {
+        line([lx, ly], [lx + 7 * Math.cos(yaw + a), ly + 7 * Math.sin(yaw + a)], C.cone, 1, [4, 5]);
+      });
+    }
+    // points: remembered (while driving) and this scan
+    ctx.fillStyle = C.pts;
+    (v.points || []).forEach(function (p) { ctx.fillRect(X(p[0], p[1]) - 1.5, Y(p[0], p[1]) - 1.5, 3, 3); });
+    (st.scan || []).forEach(function (p) { ctx.fillRect(X(p[0], p[1]) - 1.5, Y(p[0], p[1]) - 1.5, 3, 3); });
+    // the two sides and the middle line
+    if (v.lines) {
+      var m = v.lines.m, x0 = -1.5, x1 = 6.5;
+      var seen = v.lines.seen;
+      [['left', seen === 'both' || seen === 'left'], ['right', seen === 'both' || seen === 'right']].forEach(function (sd) {
+        var c = v.lines[sd[0]];
+        line([x0, m * x0 + c], [x1, m * x1 + c], C.rows, sd[1] ? 3 : 1.5, sd[1] ? null : [6, 6]);
+      });
+      var cm = (v.lines.left + v.lines.right) / 2;
+      line([x0, m * x0 + cm], [x1, m * x1 + cm], C.mid, 2.5);
+      if (v.target) { ctx.beginPath(); ctx.arc(X(v.target[0], v.target[1]), Y(v.target[0], v.target[1]), 6, 0, 7); ctx.fillStyle = C.mid; ctx.fill(); }
+    }
+    // A* path
+    if (v.path) {
+      for (var k = 1; k < v.path.length; k++) line(v.path[k - 1], v.path[k], C.path, 3, [7, 5]);
+      if (v.goal) { ctx.beginPath(); ctx.arc(X(v.goal[0], v.goal[1]), Y(v.goal[0], v.goal[1]), 6, 0, 7); ctx.strokeStyle = C.path; ctx.lineWidth = 2; ctx.stroke(); }
+    }
+    // rover and its safety bubble
+    var L = rv.length, Wd = rv.width;
+    ctx.fillStyle = st.too_close ? C.bubble : 'transparent';
+    ctx.fillRect(X(L / 2 + rv.bubble, Wd / 2 + 0.05), Y(L / 2 + rv.bubble, 0), (Wd + 0.1) * s, rv.bubble * s);
+    ctx.strokeStyle = st.too_close ? C.stop : C.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.strokeRect(X(L / 2 + rv.bubble, Wd / 2 + 0.05), Y(L / 2 + rv.bubble, 0), (Wd + 0.1) * s, rv.bubble * s); ctx.setLineDash([]);
+    ctx.strokeStyle = C.rover; ctx.lineWidth = 2;
+    ctx.strokeRect(X(L / 2, Wd / 2), Y(L / 2, 0), Wd * s, L * s);
+    ctx.beginPath(); ctx.moveTo(X(L / 2, 0), Y(L / 2, 0) - 2); ctx.lineTo(X(L / 2 - 0.25, 0.15), Y(L / 2 - 0.25, 0));
+    ctx.lineTo(X(L / 2 - 0.25, -0.15), Y(L / 2 - 0.25, 0)); ctx.closePath(); ctx.fillStyle = C.rover; ctx.fill();
+    if (i.laser) { ctx.beginPath(); ctx.arc(X(i.laser[0], i.laser[1]), Y(i.laser[0], i.laser[1]), 4, 0, 7); ctx.fillStyle = C.pts; ctx.fill(); }
+  }
+  resize(); poll(); draw();
+})();
+</script>
+</body>
+</html>
