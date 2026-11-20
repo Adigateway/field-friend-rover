@@ -235,12 +235,13 @@ above; click to drop an obstacle, Space = e-stop). Layouts: `chairs`, `one-side`
 ```bash
 source /root/aditya_ws/install/setup.bash && ros2 launch /root/aditya_ws/src/fieldfriend/launch/fieldfriend.launch.py   # motors, odometry, e-stop
 source /root/livox_ws/install/setup.bash && ros2 launch livox_ros2_driver livox_lidar_launch.py
-source /root/sim_ws/install/setup.bash && ros2 launch vineyard_nav indoor.launch.py laser_x:=0.3 laser_y:=-0.3 mount_height:=0.72 pitch_deg:=-1.2
+source /root/sim_ws/install/setup.bash && ros2 launch vineyard_nav indoor.launch.py
 ```
 
-`laser_x` / `laser_y`: where the Mid-70 is, metres ahead of the rover centre / to its left
-(right is negative). The height (0.72 m) and tilt (1.2° up) were measured from the floor in
-the point cloud on 2026-11-20.
+The defaults are the rover as it is now: Mid-70 on the front right corner, 0.3 m ahead of the
+centre and 0.3 m to the right (`laser_x:=0.3 laser_y:=-0.3`), 0.72 m high and tilted 1.2° up
+(`mount_height:=0.72 pitch_deg:=-1.2`, measured from the floor in the point cloud on
+2026-11-20). If the LiDAR moves, pass the new values (left of centre is positive).
 
 ## Results (pictures from real simulator runs)
 

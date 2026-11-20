@@ -1,6 +1,10 @@
 """Indoor test mode: Livox Mid-70 -> 2D scan -> corridor follower with its web page (port 8095).
 
-  ros2 launch vineyard_nav indoor.launch.py laser_x:=0.3 laser_y:=-0.3 mount_height:=0.7
+  ros2 launch vineyard_nav indoor.launch.py
+
+The defaults are the Field Friend as mounted on 2026-11-20: Mid-70 on the front right corner,
+0.3 m ahead of the rover centre and 0.3 m to its right, 0.72 m above the floor, tilted 1.2° up
+(height and tilt measured from the floor in the point cloud).
 
 Start the Mid-70 driver first (it lives in its own workspace):
   source /root/livox_ws/install/setup.bash && ros2 launch livox_ros2_driver livox_lidar_launch.py
@@ -18,7 +22,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    defaults = {'laser_x': '0.3', 'laser_y': '0.0', 'mount_height': '0.7', 'pitch_deg': '0.0',
+    defaults = {'laser_x': '0.3', 'laser_y': '-0.3', 'mount_height': '0.72', 'pitch_deg': '-1.2',
                 'rover_length': '1.0', 'rover_width': '0.7', 'speed': '0.15', 'wall_distance': '0.8',
                 'port': '8095'}
     args = [DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()]
