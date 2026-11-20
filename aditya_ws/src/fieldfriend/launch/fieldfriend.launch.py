@@ -1,6 +1,9 @@
 from launch import LaunchDescription
 from launch_ros.actions import Node
-from launch.actions import TimerAction, IncludeLaunchDescription, ExecuteProcess
+from launch.actions import (TimerAction, IncludeLaunchDescription, ExecuteProcess, DeclareLaunchArgument,
+                            LogInfo)
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import AnyLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
 import os
@@ -85,7 +88,30 @@ def generate_launch_description():
         output='screen'
     )
 
+    # Autonomous mode (indoor test): Mid-70 driver + Livox->scan + corridor follower with its page
+    # on port 8095, opened from the app's "🤖 Autonomous" button. It only listens until START is
+    # pressed on that page. Each part lives in its own workspace in the container, so each is
+    # started through its own setup.bash; if one isn't installed, the robot starts without it.
+    # Switch off with:  ros2 launch .../fieldfriend.launch.py autonomy:=false
+    autonomy_arg = DeclareLaunchArgument('autonomy', default_value='true',
+                                         description='start the autonomous (indoor) mode, idle until START')
+    on = IfCondition(LaunchConfiguration('autonomy'))
+    livox_setup, nav_setup = '/root/livox_ws/install/setup.bash', '/root/sim_ws/install/setup.bash'
+    autonomy = []
+    if os.path.exists(livox_setup) and os.path.exists(nav_setup):
+        autonomy = [
+            ExecuteProcess(cmd=['bash', '-c', f'source {livox_setup} && exec ros2 launch livox_ros2_driver '
+                                               'livox_lidar_launch.py'], output='screen', condition=on),
+            TimerAction(period=4.0, actions=[ExecuteProcess(
+                cmd=['bash', '-c', f'source {nav_setup} && exec ros2 launch vineyard_nav indoor.launch.py'],
+                output='screen', condition=on)]),
+        ]
+    else:
+        autonomy = [LogInfo(msg='Autonomous mode not installed (needs /root/livox_ws and /root/sim_ws): '
+                                'manual control only.')]
+
     return LaunchDescription([
+        autonomy_arg,
         web_app,
         robot_brain_node,
         gps_node,
@@ -94,4 +120,4 @@ def generate_launch_description():
         camera_node,
         camera_bridge_node,
         rosbridge_launch,
-    ])
+    ] + autonomy)

@@ -230,10 +230,19 @@ Then open http://localhost:8095 (the rover's page) and http://localhost:8090 (th
 above; click to drop an obstacle, Space = e-stop). Layouts: `chairs`, `one-side`, `wall`,
 `obstacle`.
 
-**On the rover** (inside the container, three terminals):
+**On the rover:** it starts together with the robot, and it is opened from the control app:
 
 ```bash
-source /root/aditya_ws/install/setup.bash && ros2 launch /root/aditya_ws/src/fieldfriend/launch/fieldfriend.launch.py   # motors, odometry, e-stop
+ros2 launch /root/aditya_ws/src/fieldfriend/launch/fieldfriend.launch.py      # inside the container
+```
+
+Open the app (`http://10.42.0.1:8080`), press **🤖 Autonomous** (green = ready, red = driving,
+grey = not running), then **START**. **← Manual control** stops it and goes back to the joystick.
+The app's status check does not count as "page open": only the open autonomous view keeps the
+rover driving. Started by hand instead (three terminals):
+
+```bash
+source /root/aditya_ws/install/setup.bash && ros2 launch /root/aditya_ws/src/fieldfriend/launch/fieldfriend.launch.py autonomy:=false
 source /root/livox_ws/install/setup.bash && ros2 launch livox_ros2_driver livox_lidar_launch.py
 source /root/sim_ws/install/setup.bash && ros2 launch vineyard_nav indoor.launch.py
 ```

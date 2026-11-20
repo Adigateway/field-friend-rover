@@ -36,7 +36,7 @@ LAYOUTS = {
     'chairs': lambda: (chairs(1.5, 7.8, 1.1) + chairs(1.5, 7.8, -1.1), []),
     'one-side': lambda: (chairs(1.5, 4.3, 1.1) + chairs(1.5, 8.5, -1.1), []),
     'wall': lambda: ([], [(-1.0, -0.8, 8.0, -0.8)]),
-    'obstacle': lambda: (chairs(1.5, 9.0, 1.5) + chairs(1.5, 9.0, -1.5) + [(4.5, 0.35, 0.25)], []),
+    'obstacle': lambda: (chairs(1.5, 9.0, 1.9) + chairs(1.5, 9.0, -1.9) + [(4.5, 0.5, 0.25)], []),  # 3.8 m
 }
 
 

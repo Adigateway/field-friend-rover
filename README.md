@@ -70,6 +70,10 @@ ros2 launch /root/aditya_ws/src/fieldfriend/launch/fieldfriend.launch.py
 ```
 
 **3. Drive.** Open `http://10.42.0.1:8080` and connect the app to `10.42.0.1`, port `9090`. The **📈 Motor plot** and **📡 Sensors** buttons open the live plots in their own tabs.
+The **🤖 Autonomous** button switches to the indoor autonomous mode (follow two rows / one wall,
+A* round obstacles): START / STOP there, **← Manual control** stops it and goes back. It starts
+with the robot (needs the Livox driver and vineyard_nav in the container, see
+[Simulation/README.md](Simulation/README.md) step 10); `autonomy:=false` leaves it out.
 
 **4. GPS waypoints** (in a second container terminal):
 
