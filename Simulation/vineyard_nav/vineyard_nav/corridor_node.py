@@ -10,6 +10,7 @@ walls), or one side, go round obstacles with A*. Controlled from a web page: htt
   publishes   /cmd_vel (Twist), only while driving; zeros when it stops
   parameters  laser_x, laser_y (m, LiDAR position from the rover centre, left = +),
               laser_yaw_deg, rover_length, rover_width, speed, max_speed, wall_distance,
+              safe_distance (m kept free beside the rover when going round obstacles, 0.15),
               port (8095), require_page (true: stops when the page is closed)
 
 Nothing moves until START is pressed on the page. It stops on STOP (or Space), the e-stop, a
@@ -45,7 +46,8 @@ class CorridorNode(Node):
         self.laser = (float(p('laser_x', 0.3).value), float(p('laser_y', 0.0).value))
         self.laser_yaw = math.radians(float(p('laser_yaw_deg', 0.0).value))
         params = {k: float(p(k, DEFAULTS[k]).value)
-                  for k in ('rover_length', 'rover_width', 'speed', 'max_speed', 'wall_distance', 'spin_turn')}
+                  for k in ('rover_length', 'rover_width', 'speed', 'max_speed', 'wall_distance', 'spin_turn',
+                            'safe_distance')}
         port = int(p('port', 8095).value)
         self.lock = threading.Lock()
         self.runner = CorridorRunner(require_heartbeat=bool(p('require_page', True).value),

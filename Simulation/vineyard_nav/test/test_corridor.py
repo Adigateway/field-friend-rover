@@ -79,7 +79,8 @@ def drive(sim, runner, max_time=120.0, dt=0.02, on_tick=None, page=True):
 class CorridorDriveTest(unittest.TestCase):
 
     def runner(self, **kw):
-        return CorridorRunner(rover_width=0.6, laser_x=MOUNT[0], laser_y=MOUNT[1], **kw)
+        kw.setdefault("rover_width", 0.6)
+        return CorridorRunner(laser_x=MOUNT[0], laser_y=MOUNT[1], **kw)
 
     def lateral_error(self, r, x0, x1, centre):
         return max(abs(y - centre) for _, x, y, _, _ in r['track'] if x0 <= x <= x1)
@@ -142,6 +143,59 @@ class CorridorDriveTest(unittest.TestCase):
         self.assertIn('detour', r['modes'])
         self.assertGreater(r['x'], 7.5)                          # got past it
         self.assertLessEqual(r['max_v'], 0.2 + 1e-9)
+
+
+    def test_box_in_the_middle_of_a_3m_corridor_keeps_its_distance(self):
+        """The A* plans with the rover's width + safe_distance (not its corner circle), so a
+        normal room corridor is wide enough; it never comes closer than ~safe_distance."""
+        box = (4.5, 0.0, 0.2)
+        sim = make_sim(room(chairs(1.5, 9.0, 1.6) + chairs(1.5, 9.0, -1.6) + [box]))
+        closest = [9.0]
+
+        def gap(sim, runner):
+            c, s = math.cos(sim.yaw), math.sin(sim.yaw)
+            dx, dy = box[0] - sim.x, box[1] - sim.y
+            x, y = c * dx + s * dy, -s * dx + c * dy
+            d = math.hypot(max(abs(x) - 0.5, 0), max(abs(y) - 0.35, 0)) - box[2]
+            closest[0] = min(closest[0], d)
+        r = drive(sim, self.runner(rover_width=0.7), max_time=200, on_tick=gap)
+        self.assertEqual(r['collisions'], 0, r['last_collision'])
+        self.assertIn('detour', r['modes'])
+        self.assertGreater(r['x'], 7.5)
+        self.assertGreater(closest[0], 0.08)
+
+    def test_wall_at_an_angle_turns_to_line_up(self):
+        for wall_y, deg in ((-0.8, -40), (-0.8, -60), (0.8, 50)):
+            with self.subTest(wall_y=wall_y, deg=deg):
+                sim = make_sim(room([], walls=[(-1.0, wall_y, 9.0, wall_y)]))
+                sim.p['start'] = (0.0, 0.0, math.radians(deg))
+                sim.reset()
+                r = drive(sim, self.runner(rover_width=0.7), max_time=60)
+                self.assertEqual(r['collisions'], 0, r['last_collision'])
+                self.assertIn('align', r['modes'])
+                self.assertGreater(r['x'], 5.0)
+                self.assertLess(abs(abs(r['y'] - wall_y) - 0.85), 0.2)    # following it
+
+    def test_close_to_a_wall_steers_away(self):
+        """Old guard: anything within the corner circle blocked ALL turning, so close to a wall
+        the rover could not steer away and stood still."""
+        for wall_y, deg in ((-0.5, 0), (0.5, 10), (-0.45, 10)):
+            with self.subTest(wall_y=wall_y, deg=deg):
+                sim = make_sim(room([], walls=[(-1.0, wall_y, 9.0, wall_y)]))
+                sim.p['start'] = (0.0, 0.0, math.radians(deg))
+                sim.reset()
+                r = drive(sim, self.runner(rover_width=0.7), max_time=60)
+                self.assertEqual(r['collisions'], 0, r['last_collision'])
+                self.assertGreater(r['x'], 5.0)
+
+    def test_too_close_to_turn_says_so(self):
+        sim = make_sim(room([], walls=[(-1.0, -0.5, 9.0, -0.5)]))    # wall surface 2 cm away
+        sim.p['start'] = (0.0, 0.0, math.radians(-10))
+        sim.reset()
+        r = drive(sim, self.runner(rover_width=0.7), max_time=60)
+        self.assertEqual(r['collisions'], 0, r['last_collision'])
+        self.assertEqual(r['state'], 'stopped')
+        self.assertIn('by hand', r['reason'])
 
 
 @unittest.skipIf(Simulation is None, 'vineyard_sim not on the path (PYTHONPATH=../vineyard_sim)')

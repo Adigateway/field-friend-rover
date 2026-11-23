@@ -11,9 +11,12 @@ What the rover does (CorridorFollower):
               the side that is still seen (wall_distance from it if both were never seen)
   obstacle    on the path: slow down, stop. Still there after `detour_after` s: A* around it,
               in the odometry frame (no GPS indoors), back onto the middle line behind it.
-              The A* stays between the two side lines and keeps the rover's CORNERS clear (half
-              its diagonal + 5 cm from everything). No way through for `give_up_after` s, or
-              the way round fails twice: stop
+              The A* stays between the two side lines and keeps `safe_distance` between the
+              rover's sides and everything (half its width + safe_distance from every point;
+              the corners are checked by the turning guard below). No way through for
+              `give_up_after` s, or the way round fails twice: stop
+  align       a wall at an angle in front (started close to a wall, not parallel): it is not
+              an obstacle to go round, so turn on the spot until parallel, then follow it
   end         both sides end (or the one side it follows): stop
   lost        nothing on either side for a moment: stop
 
@@ -26,7 +29,8 @@ Safety (CorridorRunner), between the follower and the motors, whatever the follo
   - the e-stop signal must be arriving (the Robot Brain bridge running) before it starts
   - never drives backwards (a Mid-70 only looks ahead), speed capped at max_speed
   - anything within `bubble` m in front of the rover: no forward speed
-  - no turning while anything remembered is beside the rover, closer than its corners swing
+  - no turning that would swing a corner into something: the rover's outline is moved along
+    the command for the next 0.6 s and checked against everything seen or remembered
 
 Near-field memory (NearMemory): a Mid-70 sits on one front corner and looks ahead in a 70° cone,
 so things close to the other front corner, and everything beside the rover, drop out of view
@@ -36,6 +40,7 @@ further away in the same direction). The obstacle stop, the front safety box and
 guard all use it.
 """
 import math
+import random
 
 from vineyard_nav.headland import HeadlandTurn
 from vineyard_nav.obstacle import ObstacleCheck
@@ -55,6 +60,8 @@ DEFAULTS = {
     'wall_distance': 0.8,     # m from the only side, until a width has been measured
     'detour_after': 3.0,      # s blocked before planning around the obstacle
     'detour_speed': 0.1,      # m/s on the A* path
+    'safe_distance': 0.15,    # m kept free between the rover's sides and anything on the A* path
+                              # (turning on the spot is checked separately, with the corners)
     'give_up_after': 30.0,    # s blocked with no way round: stop
     'bubble': 0.35,           # m ahead of the front: never drive forward into anything there
     'heartbeat_timeout': 1.0,  # s without the web page: stop
@@ -141,7 +148,7 @@ class CorridorFollower:
             adapt_width=True, alley_width=2 * p['wall_distance'], body_x=front + 0.1,
             body_y=hw + 0.05, x_max=5.0, x_max_acquire=6.0, min_width=p['rover_width'] + 0.6,
             max_width=4.0, gate=0.35, end_gap=1.5, min_row_length=0.8)
-        self.obstacles = _ObstacleCheckWithMemory(half_width=hw + 0.1, front=front, stop_distance=0.5,
+        self.obstacles = _ObstacleCheckWithMemory(half_width=hw + 0.1, front=front, stop_distance=0.7,
                                                   slow_distance=1.5, clear_time=2.0)
         self.near = NearMemory((p['laser_x'], p['laser_y']))
         self.follower = RowFollower(self.detector, self.obstacles, speed=p['speed'],
@@ -164,6 +171,9 @@ class CorridorFollower:
         self.note = ''             # what it is doing, in words
         self.pose = None
         self.near_points = []
+        self.last_scan = []
+        self.align = None          # turning to line up with a wall
+        self.aligns = []           # times of the last line-ups (no endless turning)
 
     def set_speed(self, v):
         self.p['speed'] = v
@@ -183,6 +193,7 @@ class CorridorFollower:
     def step(self, points, t, pose):
         """points: this scan in the rover frame (x ahead, y left); pose: odometry (x, y, yaw)."""
         self.pose = pose
+        self.last_scan = points
         self.near.update(points, t, pose)
         self.near_points = self.near.rover_points(pose)
         self.obstacles.extra = self.near_points
@@ -190,8 +201,13 @@ class CorridorFollower:
             return 0.0, 0.0
         if self.phase == 'detour':
             return self._detour(points, t, pose)
+        if self.phase == 'align':
+            return self._align_step(points, t, pose)
         f = self.follower
         v, w = f.step(points, t, pose)
+        if f.state in ('blocked', 'searching', 'lost'):
+            if self._start_align(points, t, pose, blocked=f.state == 'blocked'):
+                return 0.0, 0.0
         if f.state == 'row_end':
             self.phase, self.note = 'end', 'end of the row: stopped'
             return 0.0, 0.0
@@ -210,6 +226,130 @@ class CorridorFollower:
             return 0.0, 0.0
         self.note, self.no_way_since = '', None
         return v, w
+
+    # ── lining up with a wall at an angle ────────────────────────────────────
+    def _dominant_line(self, points, reach=3.0):
+        """The longest straight line in the points near the rover (RANSAC + least squares):
+        (angle of the line vs the rover's heading in (-90°, 90°], inlier points, length, distance
+        from the rover centre), or None."""
+        pts = [q for q in points if math.hypot(*q) <= reach]
+        if len(pts) < 15:
+            return None
+        step = max(1, len(pts) // 150)
+        pts = pts[::step]
+        rnd = random.Random(0)
+        best = None
+        for _ in range(200):
+            (x1, y1), (x2, y2) = rnd.sample(pts, 2)
+            d = math.hypot(x2 - x1, y2 - y1)
+            if d < 0.3:
+                continue
+            nx, ny = -(y2 - y1) / d, (x2 - x1) / d
+            inl = [q for q in pts if abs((q[0] - x1) * nx + (q[1] - y1) * ny) < 0.05]
+            if best is None or len(inl) > len(best):
+                best = inl
+        if best is None or len(best) < 12:
+            return None
+        mx = sum(q[0] for q in best) / len(best)
+        my = sum(q[1] for q in best) / len(best)
+        sxx = sum((q[0] - mx) ** 2 for q in best)
+        syy = sum((q[1] - my) ** 2 for q in best)
+        sxy = sum((q[0] - mx) * (q[1] - my) for q in best)
+        a = 0.5 * math.atan2(2 * sxy, sxx - syy)                  # direction of the line
+        if a <= -math.pi / 2:
+            a += math.pi
+        elif a > math.pi / 2:
+            a -= math.pi
+        # length = the longest UNBROKEN stretch: a wall is continuous, a row of chairs or a
+        # diagonal through chairs on both sides has gaps
+        proj = sorted((q[0] - mx) * math.cos(a) + (q[1] - my) * math.sin(a) for q in best)
+        length, run0 = 0.0, proj[0]
+        for p0, p1 in zip(proj, proj[1:]):
+            if p1 - p0 > 0.25:
+                run0 = p1
+            length = max(length, p1 - run0)
+        dist = abs(-mx * math.sin(a) + my * math.cos(a))
+        self._line_pt = (mx, my)
+        return a, best, length, dist
+
+    def _wall_ahead(self, points, blocked):
+        line = self._dominant_line(list(points) + list(self.near_points))
+        if line is None:
+            return None
+        a, inl, length, dist = line
+        # 0.6 m: at a steep angle and close, the Mid-70's cone sees only a short piece of wall
+        # blocked by the wall itself: line up even if only a few degrees off
+        least = math.radians(5 if blocked else 15)
+        mx, my = self._line_pt
+        offset = -mx * math.sin(a) + my * math.cos(a)            # wall left (+) / right (-)
+        hugging = (blocked and abs(a) <= least and
+                   dist < self.p['rover_width'] / 2 + self.p['safe_distance'] + 0.1)
+        if length < 0.6 or dist > 2.0 or not (hugging or least < abs(a) <= math.radians(70)):
+            return None                     # no wall, far away, parallel already, or across
+        if blocked:                         # what blocks the way must be that wall, not a box
+            front, hw = self.p['rover_length'] / 2, self.p['rover_width'] / 2 + 0.1
+            zone = [q for q in points if front < q[0] <= front + 1.0 and abs(q[1]) <= hw]
+            mx, my = self._line_pt
+            on = [q for q in zone if abs(-(q[0] - mx) * math.sin(a) + (q[1] - my) * math.cos(a)) < 0.08]
+            if zone and len(on) < 0.6 * len(zone):
+                return None
+        if hugging:                         # parallel but too close: point a little away from it
+            return a, -math.copysign(math.radians(12), offset)
+        return a, 0.0
+
+    def _start_align(self, points, t, pose, blocked):
+        self.aligns = [ta for ta in self.aligns if t - ta < 30.0]
+        if len(self.aligns) >= 3:
+            return False
+        wall = self._wall_ahead(points, blocked)
+        if wall is None:
+            return False
+        a, extra = wall                     # angle to the wall, and how far to point away from it
+        self.aligns.append(t)
+        self.align = {'target': pose[2] + a + extra, 'extra': extra, 'best': abs(a + extra),
+                      't_best': t, 'looks': 0, 'still': 0}
+        a += extra
+        self.phase = 'align'
+        self.note = f'wall at {math.degrees(a):.0f}°: turning to line up with it'
+        return True
+
+    def _align_step(self, points, t, pose):
+        al = self.align
+        err = math.atan2(math.sin(al['target'] - pose[2]), math.cos(al['target'] - pose[2]))
+        if abs(err) > math.radians(4):
+            if abs(err) < al['best'] - math.radians(2):
+                al['best'], al['t_best'] = abs(err), t
+            elif t - al['t_best'] > 6.0:
+                self.phase = 'stuck'
+                self.note = 'too close to turn without touching: move it away from the wall by hand'
+                return 0.0, 0.0
+            al['still'] = 0
+            return 0.0, math.copysign(self.p['spin_turn'], err)
+        al['still'] += 1                    # stand still for a scan, then measure again
+        if al['still'] < 2:
+            return 0.0, 0.0
+        line = self._dominant_line(points)
+        off = None if line is None else line[0] + al['extra']
+        if off is not None and abs(off) > math.radians(6) and line[2] >= 0.6 and al['looks'] < 3:
+            al['looks'] += 1
+            al['target'] = pose[2] + off
+            al['best'], al['t_best'], al['still'] = abs(off), t, 0
+            return 0.0, 0.0
+        f = self.follower                   # lined up: follow from here
+        f.reset()
+        wd = self.p['wall_distance']
+        self.detector.p['alley_width'] = 2 * wd
+        if line is not None and line[2] >= 0.6:
+            # tell the detector where the wall is (a wall this close is inside the zone it
+            # ignores as the rover's own body when it searches from scratch)
+            mx, my = self._line_pt
+            side = -mx * math.sin(line[0]) + my * math.cos(line[0])  # wall left (+) / right (-)
+            offset = math.copysign(wd - line[3], side)              # rover vs the middle
+            self.detector.seed(-line[0], offset)
+            f.state, f.acquired = 'following', True
+        self.phase, self.align = 'follow', None
+        self.note = 'lined up with the wall, following'
+        return 0.0, 0.0
 
     @property
     def corner_radius(self):
@@ -230,7 +370,8 @@ class CorridorFollower:
         c, s = math.cos(yaw), math.sin(yaw)
         goal = (x + c * gx - s * gy, y + s * gx + c * gy)
         goal_yaw = yaw + math.atan(est.m)
-        hw, rc = p['rover_width'] / 2, self.corner_radius + 0.05
+        hw = p['rover_width'] / 2
+        rc = hw + p['safe_distance']                           # centre line to anything
 
         def world(px, py):
             return x + c * px - s * py, y + s * px + c * py
@@ -242,7 +383,7 @@ class CorridorFollower:
         scans = [(th, pts) for th, _, pts in self.follower.history]
         turn = HeadlandTurn(sides, goal, goal_yaw, scans=scans, speed=p['detour_speed'],
                             turn_rate=p['spin_turn'], align_tolerance=6.0,
-                            hard_radius=rc, soft_radius=rc + 0.3,
+                            hard_radius=rc, soft_radius=rc + 0.4,
                             smooth_clearance=rc + 0.03, half_width=hw, front=front, bubble=0.3,
                             margin=1.5, memory=12.0, unstick_after=float('inf'),
                             give_up_after=15.0, look_at_rows=False, lookahead=0.5)
@@ -254,6 +395,17 @@ class CorridorFollower:
                          f'({t - self.no_way_since:.0f} s)')
             self.next_plan = t + 3.0
             return 0.0, 0.0
+        # Commit to the side of the first plan: with the obstacle in the middle, every re-plan
+        # could otherwise pick the other side and the rover turns back and forth on the spot
+        ox = front + dist + 0.3                                 # about where the obstacle is
+        ahead = [q for q in list(self.last_scan) + list(self.near_points)
+                 if front < q[0] <= front + dist + 0.6 and abs(q[1] - (est.m * q[0] + est.centre)) <= hw + 0.1]
+        mid = (sum(q[1] for q in ahead) / len(ahead)) if ahead else est.m * ox + est.centre
+        here = min(turn.path, key=lambda q: abs(c * (q[0] - x) + s * (q[1] - y) - ox))
+        side_y = -s * (here[0] - x) + c * (here[1] - y)
+        other = est.c_left if side_y < mid else est.c_right
+        a, b = world(ox, mid), world(ox, est.m * ox + other)
+        turn.rows.append((a[0], a[1], b[0], b[1]))
         self.turn, self.phase = turn, 'detour'
         self.detour_width = self.detector.p['alley_width']
         self.note = 'going around the obstacle (A*)'
@@ -404,7 +556,7 @@ class CorridorRunner:
         self.too_close = self._something_in_front(near)
         if self.too_close and v > 0.0:
             v = 0.0
-        self.turn_blocked = abs(w) > 0.05 and self._something_beside(near)
+        self.turn_blocked = abs(w) > 0.05 and self._turn_would_hit(v, w, near)
         if self.turn_blocked:
             w = 0.0
         self.cmd = (v, w)
@@ -440,12 +592,41 @@ class CorridorRunner:
         front, hw = self.p['rover_length'] / 2, self.p['rover_width'] / 2 + 0.05
         return any(front < x <= front + self.p['bubble'] and abs(y) <= hw for x, y in near)
 
-    def _something_beside(self, near):
-        """Anything beside the rover (not ahead of its front) closer to its centre than its
-        corners: turning would swing a corner into it."""
-        r = self.follower.corner_radius + 0.05
-        front = self.p['rover_length'] / 2
-        return any(x <= front + 0.05 and math.hypot(x, y) < r for x, y in near)
+    SWEEP_TIME = 0.6      # s ahead the turning guard looks
+    SWEEP_MARGIN = 0.05   # m around the rover's outline
+
+    def _turn_would_hit(self, v, w, near):
+        """Would turning bring the rover's outline closer than SWEEP_MARGIN to something within
+        SWEEP_TIME? Uses the true distance to the outline (a rectangle), so the corners are
+        not made bigger than they are. Points that driving straight would reach anyway are
+        left to the front checks; points already inside the outline (noise) are ignored."""
+        hx, hy, mg = self.p['rover_length'] / 2, self.p['rover_width'] / 2, self.SWEEP_MARGIN
+        reach = self.follower.corner_radius + abs(v) * self.SWEEP_TIME + 0.2
+
+        def gap(x, y):
+            return math.hypot(max(abs(x) - hx, 0.0), max(abs(y) - hy, 0.0))
+        pts = [(x, y, gap(x, y)) for x, y in near if math.hypot(x, y) < reach]
+        pts = [q for q in pts if q[2] > 0.0]
+        if not pts:
+            return False
+
+        def comes_close(x, y, d0, vv, ww):
+            for k in range(1, 7):
+                dt = self.SWEEP_TIME * k / 6
+                th = ww * dt
+                if abs(ww) > 1e-6:
+                    px, py = vv / ww * math.sin(th), vv / ww * (1 - math.cos(th))
+                else:
+                    px, py = vv * dt, 0.0
+                c, s = math.cos(th), math.sin(th)
+                dx, dy = x - px, y - py
+                d = gap(c * dx + s * dy, -s * dx + c * dy)
+                if d < mg and d < d0 - 0.005:
+                    return True
+            return False
+
+        return any(comes_close(x, y, d0, v, w) and not comes_close(x, y, d0, v, 0.0)
+                   for x, y, d0 in pts)
 
     # ── reporting ─────────────────────────────────────────────────────────────
     def status(self, with_view=True):
