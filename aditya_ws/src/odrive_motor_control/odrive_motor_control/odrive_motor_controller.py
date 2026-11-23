@@ -280,14 +280,6 @@ class FieldFriendODriveDriver(Node):
     # causes a smaller current jump (I = (U_applied - U_induced) / R)
     SPIN_MAX_WHEEL_SPEED = 0.5  # turns/s per track when (almost) not driving forward
 
-    # ── ODrive hardware watchdog ──────────────────────────────────────────────
-    # The ODrive keeps its last speed forever if nobody tells it otherwise. With its own watchdog
-    # on, it switches the motors off by itself (axis error WATCHDOG_TIMER_EXPIRED, 0x800) when the
-    # command loop below stops feeding it: Jetson reset or brown-out, USB drop, frozen driver.
-    # Set in the ODrive's RAM only (never saved): other ODrive tools are not affected.
-    ODRIVE_WATCHDOG_TIMEOUT = 0.5   # s
-    AXIS_ERROR_WATCHDOG = 0x800
-
     def __init__(self):
         super().__init__('field_friend_odrive_driver')
 
@@ -329,14 +321,12 @@ class FieldFriendODriveDriver(Node):
                 ax.motor.error = 0
                 ax.encoder.error = 0
                 ax.controller.error = 0
-            self._enable_odrive_watchdog()
             self.get_logger().info(
                 f"ODrive connected.\n"
                 f"  LEFT_AXIS={self.LEFT_AXIS}  RIGHT_AXIS={self.RIGHT_AXIS}\n"
                 f"  LEFT_POLARITY={self.LEFT_POLARITY}  RIGHT_POLARITY={self.RIGHT_POLARITY}\n"
                 f"  Wheel base={self.WHEEL_BASE}m  radius={self.WHEEL_RADIUS}m\n"
-                f"  Idle timeout={self.IDLE_TIMEOUT}s  "
-                f"ODrive watchdog={self.ODRIVE_WATCHDOG_TIMEOUT}s"
+                f"  Idle timeout={self.IDLE_TIMEOUT}s"
             )
         except Exception as e:
             self.get_logger().error(f"ODrive connection failed: {e}")
@@ -651,9 +641,6 @@ class FieldFriendODriveDriver(Node):
             time.sleep(period)
             if self.odrv is None:
                 continue
-            # Feed the ODrive watchdog on every pass, standing still too: if this loop ever
-            # stops running, the ODrive stops the motors on its own
-            self._feed_odrive_watchdog()
             if self.e_stop_active:
                 self._current = (0.0, 0.0)
                 self._axes_ready = False
@@ -680,31 +667,6 @@ class FieldFriendODriveDriver(Node):
     # =========================================================================
     # Motor control helpers
     # =========================================================================
-
-    def _enable_odrive_watchdog(self):
-        with self._io_lock:
-            for ax in (self.odrv.axis0, self.odrv.axis1):
-                ax.config.watchdog_timeout = self.ODRIVE_WATCHDOG_TIMEOUT
-                ax.watchdog_feed()
-                ax.config.enable_watchdog = True
-        self.get_logger().info(f"ODrive watchdog on ({self.ODRIVE_WATCHDOG_TIMEOUT} s): "
-                               "motors stop by themselves if this driver goes silent")
-
-    def _disable_odrive_watchdog(self):
-        try:
-            with self._io_lock:
-                for ax in (self.odrv.axis0, self.odrv.axis1):
-                    ax.config.enable_watchdog = False
-        except Exception as e:
-            self.get_logger().warn(f"Could not switch the ODrive watchdog off: {e}")
-
-    def _feed_odrive_watchdog(self):
-        try:
-            with self._io_lock:
-                self.odrv.axis0.watchdog_feed()
-                self.odrv.axis1.watchdog_feed()
-        except Exception as e:
-            self.get_logger().warn(f"ODrive watchdog feed failed: {e}", throttle_duration_sec=2.0)
 
     def _get_axis(self, index: int):
         return self.odrv.axis0 if index == 0 else self.odrv.axis1
@@ -788,13 +750,6 @@ class FieldFriendODriveDriver(Node):
         if any(errors):
             now = time.time()
             last = self._last_clear.get(name, 0.0)
-            if errors[0] & self.AXIS_ERROR_WATCHDOG and now - last > 2.0:
-                # The ODrive stopped itself because this driver went silent (restart, USB drop).
-                # A new command means we are back: clear it and go on.
-                self.get_logger().warn(f"{name} motor was stopped by the ODrive watchdog "
-                                       "(driver was silent) → clearing")
-                axis.error = int(axis.error) & ~self.AXIS_ERROR_WATCHDOG
-                errors = (int(axis.error),) + errors[1:]
             transient = errors[0] & ~self.AUTO_CLEAR_AXIS_ERRORS == 0 and not any(errors[1:])
             overcurrent = (errors[0] & ~(self.AUTO_CLEAR_AXIS_ERRORS | self.OVERCURRENT_AXIS_ERROR) == 0
                            and errors[1] == self.OVERCURRENT_MOTOR_ERROR and not any(errors[2:]))
@@ -846,8 +801,6 @@ class FieldFriendODriveDriver(Node):
         self.get_logger().info("Shutting down...")
         self._stop_motors()
         self._idle_axes()
-        if self.odrv is not None:
-            self._disable_odrive_watchdog()     # idle now; let other ODrive tools work
         super().destroy_node()
 
 
