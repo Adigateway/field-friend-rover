@@ -198,6 +198,20 @@ class CorridorSafetyTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn('e-stop', msg)
 
+    def test_turning_on_the_spot_is_never_too_slow(self):
+        r = self.runner
+        r.on_estop(False, 1.0); r.heartbeat(1.0); r.on_odom(0.0, 0.0, 0.0, 1.0); r.on_scan([], 1.0)
+        self.assertTrue(r.start(1.0)[0])
+        r.follower.step = lambda pts, t, pose: (0.0, 0.2)          # a slow turn on the spot
+        self.assertAlmostEqual(r.on_scan([], 1.1)[1], 0.7)
+        r.follower.step = lambda pts, t, pose: (0.0, -2.0)         # too fast: capped
+        self.assertAlmostEqual(r.on_scan([], 1.2)[1], -1.0)
+        r.follower.step = lambda pts, t, pose: (0.15, 0.2)         # driving: unchanged
+        self.assertAlmostEqual(r.on_scan([], 1.3)[1], 0.2)
+        r.set_spin(0.5)
+        r.follower.step = lambda pts, t, pose: (0.0, 0.1)
+        self.assertAlmostEqual(r.on_scan([], 1.4)[1], 0.5)
+
     def test_no_estop_signal_no_start(self):
         r = CorridorRunner()
         r.heartbeat(1.0)

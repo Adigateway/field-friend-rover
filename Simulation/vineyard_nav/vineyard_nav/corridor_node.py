@@ -45,7 +45,7 @@ class CorridorNode(Node):
         self.laser = (float(p('laser_x', 0.3).value), float(p('laser_y', 0.0).value))
         self.laser_yaw = math.radians(float(p('laser_yaw_deg', 0.0).value))
         params = {k: float(p(k, DEFAULTS[k]).value)
-                  for k in ('rover_length', 'rover_width', 'speed', 'max_speed', 'wall_distance')}
+                  for k in ('rover_length', 'rover_width', 'speed', 'max_speed', 'wall_distance', 'spin_turn')}
         port = int(p('port', 8095).value)
         self.lock = threading.Lock()
         self.runner = CorridorRunner(require_heartbeat=bool(p('require_page', True).value),

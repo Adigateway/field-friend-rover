@@ -48,7 +48,10 @@ DEFAULTS = {
     'rover_width': 0.7,       # m (outside of the tracks / frame)
     'speed': 0.15,            # m/s along the corridor (the web page can change it)
     'max_speed': 0.2,         # m/s: never faster, whatever is asked
-    'max_turn': 0.4,          # rad/s
+    'max_turn': 0.4,          # rad/s while driving forward
+    'spin_turn': 0.7,         # rad/s at least when turning on the spot: the tracks have to break
+                              # loose sideways, which a slow turn doesn't manage (page slider)
+    'max_spin_turn': 1.0,     # rad/s: the motor driver allows ~1.08 on the spot
     'wall_distance': 0.8,     # m from the only side, until a width has been measured
     'detour_after': 3.0,      # s blocked before planning around the obstacle
     'detour_speed': 0.1,      # m/s on the A* path
@@ -238,7 +241,8 @@ class CorridorFollower:
             sides.append((a[0], a[1], b[0], b[1]))
         scans = [(th, pts) for th, _, pts in self.follower.history]
         turn = HeadlandTurn(sides, goal, goal_yaw, scans=scans, speed=p['detour_speed'],
-                            turn_rate=0.3, hard_radius=rc, soft_radius=rc + 0.3,
+                            turn_rate=p['spin_turn'], align_tolerance=6.0,
+                            hard_radius=rc, soft_radius=rc + 0.3,
                             smooth_clearance=rc + 0.03, half_width=hw, front=front, bubble=0.3,
                             margin=1.5, memory=12.0, unstick_after=float('inf'),
                             give_up_after=15.0, look_at_rows=False, lookahead=0.5)
@@ -352,6 +356,14 @@ class CorridorRunner:
     def heartbeat(self, t):
         self.t_heartbeat = t
 
+    def set_spin(self, w):
+        """Turn speed on the spot (rad/s), from the page slider."""
+        w = max(0.3, min(self.p['max_spin_turn'], float(w)))
+        self.p['spin_turn'] = w
+        if self.follower.turn is not None:
+            self.follower.turn.p['turn_rate'] = w
+        return w
+
     def set_speed(self, v):
         v = max(0.05, min(self.p['max_speed'], float(v)))
         self.follower.set_speed(v)
@@ -383,7 +395,11 @@ class CorridorRunner:
             return 0.0, 0.0
         # the safety gate: whatever the follower asked for
         v = max(0.0, min(v, self.p['max_speed']))
-        w = max(-self.p['max_turn'], min(self.p['max_turn'], w))
+        if v < 0.05 and abs(w) > 0.05:
+            # on the spot: at least spin_turn, so the tracks break loose instead of stalling
+            w = math.copysign(min(max(abs(w), self.p['spin_turn']), self.p['max_spin_turn']), w)
+        else:
+            w = max(-self.p['max_turn'], min(self.p['max_turn'], w))
         near = list(points) + self.follower.near_points
         self.too_close = self._something_in_front(near)
         if self.too_close and v > 0.0:
@@ -438,6 +454,7 @@ class CorridorRunner:
         def age(ts):
             return None if ts is None else round(t - ts, 2)
         d = {'state': self.state, 'reason': self.reason, 'speed': round(self.p['speed'], 2),
+             'spin_turn': round(self.p['spin_turn'], 2), 'max_spin_turn': self.p['max_spin_turn'],
              'max_speed': self.p['max_speed'], 'cmd': [round(self.cmd[0], 3), round(self.cmd[1], 3)],
              'estop': self.estop, 'too_close': self.too_close, 'turn_blocked': self.turn_blocked,
              'ages': {'scan': age(self.t_scan), 'odom': age(self.t_odom), 'estop': age(self.t_estop),

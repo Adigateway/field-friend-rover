@@ -12,6 +12,7 @@ corridor_sim.py (laptop).
   POST /start     start following
   POST /stop      stop now
   POST /speed     {"v": m/s}  (capped at max_speed)
+  POST /spin      {"w": rad/s}  turn speed on the spot (0.3 .. max_spin_turn)
 """
 import json
 import os
@@ -100,6 +101,13 @@ class _Handler(BaseHTTPRequestHandler):
                 web.runner.heartbeat(web.now())
                 ok, msg = web.runner.start(web.now())
             return self._send(200, {'ok': ok, 'message': msg})
+        if path == '/spin':
+            try:
+                with web.lock:
+                    w = web.runner.set_spin(float(body.get('w')))
+            except (TypeError, ValueError):
+                return self._send(400, {'error': 'w must be a number'})
+            return self._send(200, {'ok': True, 'spin_turn': w})
         if path == '/speed':
             try:
                 with web.lock:

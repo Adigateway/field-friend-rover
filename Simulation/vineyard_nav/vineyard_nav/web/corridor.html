@@ -81,6 +81,7 @@
       <div id="reason"></div>
     </div>
     <label>Speed <input id="speed" type="range" min="0.05" max="0.2" step="0.01" value="0.15"> <span id="speedv"></span></label>
+    <label>Turn on the spot <input id="spin" type="range" min="0.3" max="1.0" step="0.05" value="0.7"> <span id="spinv"></span></label>
     <table>
       <tr><td>Doing</td><td id="mode">–</td></tr>
       <tr><td>Command</td><td id="cmd">–</td></tr>
@@ -137,6 +138,11 @@
   speed.oninput = function () { showSpeed(); speedTouched = Date.now(); };
   speed.onchange = function () { post('/speed', {v: +speed.value}); speedTouched = Date.now(); };
   showSpeed();
+  var spin = document.getElementById('spin'), spinTouched = 0;
+  function showSpin() { document.getElementById('spinv').textContent = (+spin.value).toFixed(2) + ' rad/s'; }
+  spin.oninput = function () { showSpin(); spinTouched = Date.now(); };
+  spin.onchange = function () { post('/spin', {w: +spin.value}); spinTouched = Date.now(); };
+  showSpin();
 
   // ── polling = heartbeat ─────────────────────────────────────────────────────
   function poll() {
@@ -170,6 +176,7 @@
         sensorsOk ? 'ok' : 'bad');
     speed.max = st.max_speed;
     if (Date.now() - speedTouched > 2000) { speed.value = st.speed; showSpeed(); }
+    if (st.spin_turn != null && Date.now() - spinTouched > 2000) { spin.max = st.max_spin_turn; spin.value = st.spin_turn; showSpin(); }
     var i = st.info || {};
     document.getElementById('info').textContent = 'Rover ' + st.rover.length + ' × ' + st.rover.width + ' m' +
       (i.laser ? ' · LiDAR ' + i.laser[0] + ' m ahead, ' + i.laser[1] + ' m left of centre' : '') +
