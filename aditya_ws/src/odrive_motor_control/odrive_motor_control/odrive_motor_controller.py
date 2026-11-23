@@ -320,16 +320,11 @@ class FieldFriendODriveDriver(Node):
 
         # Connect to ODrive
         self.odrv = None
+        self._feed_failures = 0
+        self._next_reconnect = 0.0
         self.get_logger().info("Connecting to ODrive...")
         try:
-            self.odrv = odrive.find_any(timeout=15)
-            # Firmware 0.5.1 has no clear_errors(); reset the error fields per axis
-            for ax in (self.odrv.axis0, self.odrv.axis1):
-                ax.error = 0
-                ax.motor.error = 0
-                ax.encoder.error = 0
-                ax.controller.error = 0
-            self._enable_odrive_watchdog()
+            self._connect(timeout=15)
             self.get_logger().info(
                 f"ODrive connected.\n"
                 f"  LEFT_AXIS={self.LEFT_AXIS}  RIGHT_AXIS={self.RIGHT_AXIS}\n"
@@ -339,7 +334,7 @@ class FieldFriendODriveDriver(Node):
                 f"ODrive watchdog={self.ODRIVE_WATCHDOG_TIMEOUT}s"
             )
         except Exception as e:
-            self.get_logger().error(f"ODrive connection failed: {e}")
+            self.get_logger().error(f"ODrive connection failed: {e} – will keep trying")
 
         # ROS subscriptions
         # Depth 1: only the newest command matters, older ones are dropped
@@ -650,10 +645,12 @@ class FieldFriendODriveDriver(Node):
         while self._running:
             time.sleep(period)
             if self.odrv is None:
+                self._try_reconnect()
                 continue
             # Feed the ODrive watchdog on every pass, standing still too: if this loop ever
             # stops running, the ODrive stops the motors on its own
-            self._feed_odrive_watchdog()
+            if not self._feed_odrive_watchdog():
+                continue
             if self.e_stop_active:
                 self._current = (0.0, 0.0)
                 self._axes_ready = False
@@ -681,6 +678,52 @@ class FieldFriendODriveDriver(Node):
     # Motor control helpers
     # =========================================================================
 
+    # A USB drop (seen when the motors switch on) leaves the old connection object dead.
+    # Without reconnecting, the rover stays stopped until the launch is restarted.
+    FEED_FAILURES_LOST = 3        # failed feeds in a row (0.15 s) = connection lost
+    RECONNECT_INTERVAL = 2.0      # s between attempts
+
+    def _connect(self, timeout):
+        odrv = odrive.find_any(timeout=timeout)
+        # Firmware 0.5.1 has no clear_errors(); reset the error fields per axis.
+        # This also clears the watchdog error (0x800) left by the drop.
+        for ax in (odrv.axis0, odrv.axis1):
+            ax.controller.input_vel = 0.0
+            ax.error = 0
+            ax.motor.error = 0
+            ax.encoder.error = 0
+            ax.controller.error = 0
+        self.odrv = odrv
+        self._feed_failures = 0
+        self._enable_odrive_watchdog()
+
+    def _connection_lost(self, error):
+        self.get_logger().error(f"ODrive connection lost ({error}). Its watchdog stops the motors; "
+                                "reconnecting...")
+        self.odrv = None
+        self._current = (0.0, 0.0)
+        self._axes_ready = False
+        self._prev_turns = None                 # odometry: no jump after reconnecting
+        with self._lock:
+            self._motors_running = False
+        self._next_reconnect = time.time() + 0.5
+
+    def _try_reconnect(self):
+        if time.time() < self._next_reconnect:
+            return
+        self._next_reconnect = time.time() + self.RECONNECT_INTERVAL
+        try:
+            self._connect(timeout=1.5)
+        except Exception as e:
+            self.odrv = None
+            self.get_logger().warn(f"ODrive not found yet ({type(e).__name__})",
+                                   throttle_duration_sec=10.0)
+            return
+        # Never continue a held command after a drop: drive again only after the controls
+        # were released (target zero)
+        self._fault = True
+        self.get_logger().warn("ODrive reconnected. Release the controls to drive again.")
+
     def _enable_odrive_watchdog(self):
         with self._io_lock:
             for ax in (self.odrv.axis0, self.odrv.axis1):
@@ -698,13 +741,19 @@ class FieldFriendODriveDriver(Node):
         except Exception as e:
             self.get_logger().warn(f"Could not switch the ODrive watchdog off: {e}")
 
-    def _feed_odrive_watchdog(self):
+    def _feed_odrive_watchdog(self) -> bool:
         try:
             with self._io_lock:
                 self.odrv.axis0.watchdog_feed()
                 self.odrv.axis1.watchdog_feed()
+            self._feed_failures = 0
+            return True
         except Exception as e:
+            self._feed_failures += 1
             self.get_logger().warn(f"ODrive watchdog feed failed: {e}", throttle_duration_sec=2.0)
+            if self._feed_failures >= self.FEED_FAILURES_LOST:
+                self._connection_lost(e)
+            return False
 
     def _get_axis(self, index: int):
         return self.odrv.axis0 if index == 0 else self.odrv.axis1
