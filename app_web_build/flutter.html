@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="A new Flutter project.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="fieldfriend_control">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>fieldfriend_control</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <!-- Field Friend status badges (battery + e-stop), added on top of the Flutter app.
+       Talks to rosbridge directly (same host, port 9090), so the Flutter app needs no rebuild. -->
+  <div id="ff-status" style="position:fixed;top:8px;right:8px;z-index:9999;display:flex;gap:6px;
+       font:600 13px/1.2 -apple-system,Segoe UI,Roboto,sans-serif;pointer-events:none">
+    <span id="ff-estop" style="padding:5px 9px;border-radius:12px;background:#555;color:#fff">E-STOP …</span>
+    <span id="ff-batt"  style="padding:5px 9px;border-radius:12px;background:#555;color:#fff">🔋 …</span>
+  </div>
+  <script>
+  (function () {
+    var batt = document.getElementById('ff-batt'), estop = document.getElementById('ff-estop');
+    function connect() {
+      var ws = new WebSocket('ws://' + location.hostname + ':9090');
+      ws.onopen = function () {
+        ws.send(JSON.stringify({op: 'subscribe', topic: '/battery', type: 'sensor_msgs/msg/BatteryState', throttle_rate: 1000}));
+        ws.send(JSON.stringify({op: 'subscribe', topic: '/robot_brain/estop', type: 'std_msgs/msg/String', throttle_rate: 250}));
+      };
+      ws.onmessage = function (e) {
+        var m = JSON.parse(e.data);
+        if (m.topic === '/battery') {
+          var pct = Math.round(m.msg.percentage * 100), v = m.msg.voltage.toFixed(1);
+          batt.textContent = '🔋 ' + pct + ' %  (' + v + ' V)';
+          batt.style.background = pct > 40 ? '#2e7d32' : pct > 15 ? '#ef6c00' : '#c62828';
+        } else if (m.topic === '/robot_brain/estop') {
+          var s = JSON.parse(m.msg.data);
+          estop.textContent = s.active ? (s.link_ok ? 'E-STOP PRESSED' : 'E-STOP: no Robot Brain') : 'E-stop OK';
+          estop.style.background = s.active ? '#c62828' : '#2e7d32';
+        }
+      };
+      ws.onclose = function () {
+        batt.textContent = '🔋 –'; batt.style.background = '#555';
+        estop.textContent = 'E-STOP –'; estop.style.background = '#555';
+        setTimeout(connect, 2000);
+      };
+    }
+    connect();
+  })();
+  </script>
+  <!-- Motor plot opens in its own tab (plot.html) -->
+  <a href="plot.html" target="_blank" style="position:fixed;top:40px;right:8px;z-index:9999;padding:5px 9px;
+     border-radius:12px;background:#1565c0;color:#fff;text-decoration:none;
+     font:600 13px/1.2 -apple-system,Segoe UI,Roboto,sans-serif">📈 Motor plot</a>
+  <a href="sensors.html" target="_blank" style="position:fixed;top:72px;right:8px;z-index:9999;padding:5px 9px;
+     border-radius:12px;background:#6a1b9a;color:#fff;text-decoration:none;
+     font:600 13px/1.2 -apple-system,Segoe UI,Roboto,sans-serif">📡 Sensors</a>
+  <a href="tune.html" target="_blank" style="position:fixed;top:104px;right:8px;z-index:9999;padding:5px 9px;
+     border-radius:12px;background:#ef6c00;color:#fff;text-decoration:none;
+     font:600 13px/1.2 -apple-system,Segoe UI,Roboto,sans-serif">🎛️ Tuning</a>
+  <script src="flutter_bootstrap.js" async></script>
+
+  <!-- Autonomous mode (indoor test: follow two rows / one wall, A* round obstacles).
+       The autonomy runs on the rover (vineyard_nav corridor node, port 8095); this button opens
+       its page full-screen over the app. "Manual control" always sends STOP first.
+       The badge only peeks at the state (?peek=1): only the open autonomy page keeps it driving. -->
+  <button id="ff-auto-btn" type="button" style="position:fixed;top:136px;right:8px;z-index:9999;padding:5px 9px;
+     border:none;border-radius:12px;background:#555;color:#fff;cursor:pointer;
+     font:600 13px/1.2 -apple-system,Segoe UI,Roboto,sans-serif">🤖 Autonomous …</button>
+  <div id="ff-auto" style="display:none;position:fixed;inset:0;z-index:10001;background:#141716;
+       flex-direction:column;font:600 15px/1.2 -apple-system,Segoe UI,Roboto,sans-serif">
+    <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:#1c201e;
+         border-bottom:1px solid #2e3431;color:#e7e9e5">
+      <button id="ff-auto-back" type="button" style="border:none;border-radius:10px;padding:10px 14px;
+         background:#1565c0;color:#fff;font:inherit;cursor:pointer">← Manual control</button>
+      <span>🤖 Autonomous mode</span>
+      <span id="ff-auto-msg" style="margin-left:auto;font-weight:400;font-size:13px;color:#9ba39e"></span>
+    </div>
+    <div id="ff-auto-body" style="flex:1;position:relative"></div>
+  </div>
+  <script>
+  (function () {
+    var host = location.hostname, base = 'http://' + host + ':8095';
+    var btn = document.getElementById('ff-auto-btn'), view = document.getElementById('ff-auto');
+    var body = document.getElementById('ff-auto-body'), msg = document.getElementById('ff-auto-msg');
+    var reachable = false;
+
+    function stopAuto(reason) {
+      return fetch(base + '/stop', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                    body: JSON.stringify({reason: reason || 'back to manual control'})})
+        .catch(function () {});
+    }
+    function badge(once) {
+      fetch(base + '/state?peek=1', {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (s) {
+        reachable = true;
+        var driving = s.state === 'running';
+        btn.textContent = driving ? '🤖 AUTONOMOUS: driving' : '🤖 Autonomous';
+        btn.style.background = driving ? '#c62828' : '#2e7d32';
+      }).catch(function () {
+        reachable = false;
+        btn.textContent = '🤖 Autonomous (off)';
+        btn.style.background = '#555';
+      }).then(function () { if (!once) setTimeout(badge, 2000); });
+    }
+    function open() {
+      view.style.display = 'flex';
+      if (reachable) {
+        msg.textContent = 'STOP / Space stops it. Going back to manual control stops it too.';
+        body.innerHTML = '';
+        var f = document.createElement('iframe');
+        f.src = base + '/'; f.title = 'Autonomous mode';
+        f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
+        body.appendChild(f);
+        setTimeout(function () { try { f.focus(); } catch (e) {} }, 300);
+      } else {
+        msg.textContent = '';
+        body.innerHTML = '<div style="color:#e7e9e5;padding:24px;max-width:640px;line-height:1.5;font-weight:400">' +
+          '<p style="font-weight:700;font-size:18px">The autonomy is not running on the rover.</p>' +
+          '<p>It starts together with the rover (fieldfriend.launch.py) when the LiDAR driver and ' +
+          'vineyard_nav are installed in the container. Restart the rover, or start it by hand ' +
+          'inside the container:</p><pre style="white-space:pre-wrap;background:#1c201e;padding:10px;border-radius:8px">' +
+          'source /root/livox_ws/install/setup.bash &amp;&amp; ros2 launch livox_ros2_driver livox_lidar_launch.py\n' +
+          'source /root/sim_ws/install/setup.bash &amp;&amp; ros2 launch vineyard_nav indoor.launch.py</pre></div>';
+      }
+    }
+    function close() {
+      stopAuto().then(function () { badge(true); });
+      body.innerHTML = '';                  // the page is gone: no heartbeat any more either
+      view.style.display = 'none';
+    }
+    btn.onclick = open;
+    document.getElementById('ff-auto-back').onclick = close;
+    window.addEventListener('keydown', function (e) {
+      if (view.style.display !== 'none' && e.code === 'Space') { e.preventDefault(); stopAuto('STOP pressed'); }
+    });
+    badge();
+  })();
+  </script>
+</body>
+</html>

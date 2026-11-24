@@ -264,7 +264,8 @@ class FieldFriendODriveDriver(Node):
                              # integrator already pushes through static friction
 
     # ── Step-teleop / watchdog ────────────────────────────────────────────────
-    IDLE_TIMEOUT = 0.5      # seconds without a /cmd_vel → auto-stop
+    IDLE_TIMEOUT = 0.5      # seconds without a /cmd_vel → auto-stop, then hold until released
+    GAP_WARN     = 0.25     # s between drive commands that is logged as a stalled connection
 
     # ── Command loop ──────────────────────────────────────────────────────────
     # /cmd_vel only stores the newest target; a separate loop sends it to the ODrive at a fixed
@@ -312,6 +313,8 @@ class FieldFriendODriveDriver(Node):
         self._current        = (0.0, 0.0)         # ramped value last sent to the ODrive
         self._axes_ready     = False              # both axes known to be in closed loop
         self._fault          = False              # a motor dropped out: both stopped until released
+        self._link_hold      = False              # commands stopped arriving: stopped until released
+        self._last_gap       = 0.0                # s, longest recent pause between drive commands
         self._last_state_check = 0.0
 
         # Odometry state (odom frame = where the driver was started)
@@ -430,15 +433,32 @@ class FieldFriendODriveDriver(Node):
         v = msg.linear.x    # m/s
         w = msg.angular.z   # rad/s
 
-        # Explicit stop ('k' key in teleop sends all zeros)
+        # Explicit stop ('k' key in teleop sends all zeros); also the "controls released" signal
         if abs(v) < 0.001 and abs(w) < 0.001:
             with self._lock:
                 self._target = (0.0, 0.0)
+                was_held, self._link_hold = self._link_hold, False
+            if was_held:
+                self.get_logger().info("Controls released after a connection gap – may drive again")
             return
 
-        # Refresh watchdog timer
+        now = time.time()
         with self._lock:
-            self._last_cmd_time = time.time()
+            # A pause between drive commands means the link (WiFi, rosbridge) stalled. Commands
+            # that were held up can then arrive late, all at once.
+            gap = now - self._last_cmd_time
+            if gap < 2.0:
+                self._last_gap = max(self._last_gap * 0.9, gap)
+                if gap > self.GAP_WARN:
+                    self.get_logger().warn(f"Drive commands {gap:.2f} s apart (connection stalled)",
+                                           throttle_duration_sec=1.0)
+            self._last_cmd_time = now
+            if self._link_hold:
+                # After the watchdog stopped the robot, a late command must never start it
+                # again: drive only after the controls were released (a zero command)
+                self.get_logger().warn("Stopped after a connection gap: release the controls to drive again",
+                                       throttle_duration_sec=2.0)
+                return
 
         # ── Differential drive kinematics ─────────────────────────────────────
         #
@@ -558,6 +578,8 @@ class FieldFriendODriveDriver(Node):
                 'right': {'cmd': round(cmd_r, 3), 'vel': round(right_vel, 3),
                           'iq_set': round(iq_set[1], 2), 'iq': round(iq_meas[1], 2)},
                 'gains': self._gains,
+                'hold': self._link_hold or self._fault,   # stopped until the controls are released
+                'gap': round(self._last_gap, 2),          # s, recent longest pause between commands
             })))
 
         if self._sensors_pub is not None:
@@ -633,6 +655,9 @@ class FieldFriendODriveDriver(Node):
                 timed_out = elapsed >= self.IDLE_TIMEOUT
                 if timed_out and self._target != (0.0, 0.0):
                     self._target = (0.0, 0.0)   # the command loop ramps down to a stop
+                    self._link_hold = True      # and stays stopped until a zero command arrives
+                    self.get_logger().warn(f"No drive command for {elapsed:.2f} s: stopped. "
+                                           "Release the controls to drive again.")
 
     # =========================================================================
     # Command loop

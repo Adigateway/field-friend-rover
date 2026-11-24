@@ -47,6 +47,7 @@ def generate_launch_description():
     )
 
     camera_node = Node(
+        condition=IfCondition(LaunchConfiguration('camera')),
         package='camera_node',
         executable='camera_publisher',
         name='camera_publisher',
@@ -55,6 +56,7 @@ def generate_launch_description():
     )
 
     camera_bridge_node = Node(
+        condition=IfCondition(LaunchConfiguration('camera')),
         package='camera_node',
         executable='camera_bridge_node',
         name='camera_bridge_node',
@@ -110,8 +112,14 @@ def generate_launch_description():
         autonomy = [LogInfo(msg='Autonomous mode not installed (needs /root/livox_ws and /root/sim_ws): '
                                 'manual control only.')]
 
+    # The camera is off by default: the control page has no picture any more, and the stream
+    # cost WiFi and rosbridge time that the drive commands need. On with camera:=true.
+    camera_arg = DeclareLaunchArgument('camera', default_value='false',
+                                       description='start the USB camera and its image bridge')
+
     return LaunchDescription([
         autonomy_arg,
+        camera_arg,
         web_app,
         robot_brain_node,
         gps_node,
