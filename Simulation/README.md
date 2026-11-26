@@ -27,6 +27,7 @@ runs and is tested on a laptop without ROS.
 | 8 | Broken sensors: test faults from the viewer, rover stops or drives on safely | done |
 | 9 | Livox Mid-70 (70° cone) instead of a 360° LiDAR | works in the simulator; driver runs on the Jetson |
 | 10 | Indoor test mode: follow two rows of chairs / one wall, A* round obstacles, web page with STOP | simulator + Jetson (motors off) |
+| 11 | Vineyard navigation in the control app: record a route with GPS waypoints, then drive it | simulator (not on the Jetson yet) |
 
 ## How it works
 
@@ -252,6 +253,101 @@ centre and 0.3 m to the right (`laser_x:=0.3 laser_y:=-0.3`), 0.72 m high and ti
 (`mount_height:=0.72 pitch_deg:=-1.2`, measured from the floor in the point cloud on
 2026-11-20). If the LiDAR moves, pass the new values (left of centre is positive).
 
+### 11. Vineyard navigation in the control app (record waypoints, then drive)
+
+The whole mission (steps 3–9) from the control app, without a vineyard file: you drive the
+route once by hand and mark it with GPS waypoints, then the rover drives it by itself.
+
+**The waypoints come in pairs: the start and the end of every alley**, in the order to drive
+them. For each one the rover stands **in the middle of the alley, level with the end posts**
+of the two rows. Usually the start of the next alley is at the same end as the end of the
+last one (alley 1 up, alley 2 down, ...), but any order works.
+
+```
+         2 ───turn───▶ 3          6 ──▶ ...
+    ║    ▲    ║        │    ║     ▲    ║
+    ║  alley  ║      alley  ║   alley  ║      ║ = vine rows
+    ║    1    ║        2    ║     3    ║      1, 2, 3 ... = waypoints, in the order recorded
+    ║    │    ║        ▼    ║     │    ║
+         1             4 ──turn─▶ 5
+```
+
+From the pairs, `recorded_route.py` makes exactly what the mission needs, so `MissionRunner`
+runs unchanged (it only got a `route=` argument):
+
+- **the route:** each alley from 2 m before its start to 2 m past its end (like the planner),
+  with an A* headland turn between two alleys;
+- **the rows:** halfway between two neighbouring alleys, or half an alley width beside an alley
+  with no recorded neighbour (2.2 m, or the measured median). They only go into the A* map of
+  the headland; in the alleys the rover follows the rows the LiDAR sees.
+
+**How to use it** (control app, mode **Vineyard navigation**):
+
+1. **Record.** Drive with W A S D. At the start of alley 1 stop and press **Add waypoint**: the
+   GPS is averaged for 3 s while the rover stands still (if it moves, it starts again; if the
+   GPS had RTK fixed in the last 2 minutes it waits up to 20 s for RTK fixed). Drive to the
+   end of the alley, **Add waypoint**, on to the start of the next alley, ... **Undo** takes the
+   last one back, **New** starts again. The map shows the waypoints, the estimated rows and the
+   alleys as they will be driven.
+2. **Save** it under a name; **Load** / **Delete** saved routes in the list below.
+3. **Drive back to waypoint 1** by hand, facing down alley 1 (the page shows how far it is).
+4. **Run navigation.** The rover drives the route like in the simulator: it lines up with
+   alley 1 (or drives there with A* first), follows the rows, turns with A* at the ends. When
+   it is blocked in an alley, the page asks: **Go around (A\*)**, **Skip this alley** or
+   **Wait**.
+
+**STOP** (or <kbd>Space</kbd>), **Manual**, choosing another mode, hiding or closing the page,
+losing the page for 1 s, the e-stop, or no e-stop signal: the motors get zero at once and the
+route **pauses**. **Continue route** goes on from where it is; **Start over** begins at alley 1.
+While it is paused you may drive by hand with the keys. While the route runs, the page sends
+nothing to the motors itself. The rover's mission clock stands still while it is paused, so
+what it remembers (the obstacles beside it in the headland, how long it has been blocked)
+does not age during a stop.
+
+**Needs RTK.** The waypoints are the map. With RTK fixed they are 2–5 cm accurate; in RTK float
+they can be half a metre off (the page marks them orange: Undo and add them again once the GPS
+is back to RTK). With plain GPS (1–2 m) the alleys are too far off and the rover cannot find
+alley 1. Stand where the GPS is good: at the alley ends, not under the canopy.
+
+Found while building it, and fixed in the mission (they also apply to the vineyard file):
+continuing at the very end of an alley after a STOP reported "lost the rows" (the rows were
+behind the Mid-70's view); and after a STOP of more than 12 s next to a box in the headland,
+the turn had forgotten the box and touched it while turning on the spot.
+
+Tested in the simulator (`test/test_vineyard_mode.py`, 23 tests): the route from waypoints at
+any heading, averaging and the RTK wait, saving / loading / deleting, run / STOP / continue /
+start over, page lost, e-stop, the web API, and whole recorded routes with the Mid-70 on the
+front right corner: driven to the end, STOP at the row end, STOP next to a box in the
+headland, a person in an alley and "Go around". No collisions. Also checked by hand in the
+browser: recorded 3 alleys with the keys, saved, loaded, deleted, drove back, ran the route
+with a box in the headland and a person in alley 3 (answered "Go around"), STOP / Space /
+Manual during the run.
+
+**Try it on the laptop** (the real control page against the simulator):
+
+```bash
+cd Simulation/vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.vineyard_mode_sim
+```
+
+Open http://localhost:8080 → **Vineyard navigation** and drive with W A S D (a small stand-in
+for rosbridge on port 9090 passes the keys to the simulator). http://localhost:8090 shows the
+true vineyard: click to drop an obstacle, Space = e-stop. Routes are saved in
+`~/.vineyard_nav_sim/routes`. Options: `--rows 6 --length 30`, `--gps single`, `--lidar 360`,
+`--speed 2`.
+
+**On the rover:** it starts with the robot (`fieldfriend.launch.py`, next to the indoor mode,
+idle until **Run navigation**; `vineyard:=false` leaves it out). By hand:
+
+```bash
+source /root/sim_ws/install/setup.bash && ros2 launch vineyard_nav vineyard.launch.py             # with indoor.launch.py running
+source /root/sim_ws/install/setup.bash && ros2 launch vineyard_nav vineyard.launch.py scan:=true  # alone (starts livox_to_scan)
+```
+
+API on port 8096 (`vineyard_web.py`); routes in `/root/aditya_ws/vineyard_routes/<name>.json`
+(the gps_waypoints format plus which alley each point belongs to). **Not run on ROS or the
+Jetson yet**: the node (`vineyard_node.py`) was only checked on the Mac with stand-in ROS
+modules.
+
 ## Results (pictures from real simulator runs)
 
 Every picture is one full run of the code the ROS node runs. Draw them again with:
@@ -288,6 +384,7 @@ cd Simulation/vineyard_sim && python3 -m vineyard_sim.standalone          # term
 cd Simulation/vineyard_nav && python3 -m vineyard_nav.plan_route --from-sim --show   # terminal 2: draw the route
 cd Simulation/vineyard_nav && python3 -m vineyard_nav.follow_row          # terminal 2: drive the first alley
 cd Simulation/vineyard_nav && python3 -m vineyard_nav.drive_route            # terminal 2: the whole mission
+cd Simulation/vineyard_nav && PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.vineyard_mode_sim   # alone: the control app's Vineyard navigation, http://localhost:8080
 ```
 
 Tests:

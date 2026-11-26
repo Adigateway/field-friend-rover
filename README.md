@@ -40,8 +40,9 @@ aditya_ws/
 Simulation/                 autonomous vineyard navigation (see Simulation/README.md):
     vineyard_sim/             2D vineyard simulator (fake rover, GPS, odometry, LiDAR) + browser view
     vineyard_nav/             navigation: row recorder, route planner, row following, ...
-app_web_build/              the web app (Flutter build) plus our pages:
-    index.html                app with battery / e-stop badges and links to the plots
+app_web_build/              the web app, served on port 8080:
+    index.html                control page: keyboard driving, LiDAR view, Autonomous (indoor)
+                              and Vineyard navigation modes (flutter.html = the old Flutter app)
     plot.html                 live motor plot (speed and current per track)
     sensors.html              live sensor readings with noise statistics
 field_tests/                logs, waypoints and recorded CSVs from test runs
@@ -69,11 +70,13 @@ docker exec -it aditya_ff bash
 ros2 launch /root/aditya_ws/src/fieldfriend/launch/fieldfriend.launch.py
 ```
 
-**3. Drive.** Open `http://10.42.0.1:8080` and connect the app to `10.42.0.1`, port `9090`. The **📈 Motor plot** and **📡 Sensors** buttons open the live plots in their own tabs.
-The **🤖 Autonomous** button switches to the indoor autonomous mode (follow two rows / one wall,
-A* round obstacles): START / STOP there, **← Manual control** stops it and goes back. It starts
-with the robot (needs the Livox driver and vineyard_nav in the container, see
-[Simulation/README.md](Simulation/README.md) step 10); `autonomy:=false` leaves it out.
+**3. Drive.** Open `http://10.42.0.1:8080`: the control page (it talks to rosbridge on port `9090`). **Motor plot**, **Sensors** and **Tuning** open in their own tabs. Three modes, and the big **STOP** (or <kbd>Space</kbd>) always stops everything:
+
+- **Manual:** drive with W A S D or the arrow keys.
+- **Autonomous:** the indoor mode (follow two rows / one wall, A* round obstacles), START there.
+- **Vineyard navigation:** record a route and drive it. Drive with the keys and press **Add waypoint** at the start and at the end of every alley (rover in the middle of the alley, level with the end posts; it stands still 3 s while the GPS is averaged; RTK needed). **Save** the route (load / delete it later), drive back to waypoint 1, then **Run navigation**: GPS to reach and line up with each alley, LiDAR row following inside, A* turns at the ends, and when it is blocked the page asks *go around / skip / wait*. STOP, **Manual** or closing the page pauses it; **Continue route** goes on. Details: [Simulation/README.md](Simulation/README.md) step 11. Not tried on the rover yet.
+
+Both autonomous modes start with the robot, idle until started (they need the Livox driver and vineyard_nav in the container, see [Simulation/README.md](Simulation/README.md) steps 10–11). `autonomy:=false` leaves both out, `vineyard:=false` only the vineyard mode.
 
 **4. GPS waypoints** (in a second container terminal):
 

@@ -31,6 +31,8 @@ setup(
             'livox_to_scan = vineyard_nav.livox_to_scan:main',
             'corridor = vineyard_nav.corridor_node:main',
             'corridor_sim = vineyard_nav.corridor_sim:main',
+            'vineyard_mode = vineyard_nav.vineyard_node:main',
+            'vineyard_mode_sim = vineyard_nav.vineyard_mode_sim:main',
         ],
     },
 )

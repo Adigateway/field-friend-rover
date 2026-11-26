@@ -10,6 +10,9 @@
   - Manual: drive with W A S D or the arrow keys (no joystick). Space = STOP.
   - LiDAR view: what the Mid-70 sees, from the autonomy server on port 8095.
   - Autonomous: START / STOP of the indoor mode (vineyard_nav corridor node, port 8095).
+  - Vineyard navigation: record a route with GPS waypoints (driving with the keys), save / load
+    it, then drive it: GPS + LiDAR row following + A* turns (vineyard_nav vineyard node, port 8096).
+    ?mode=vineyard opens the page in that mode.
   Talks to rosbridge (port 9090) for /cmd_vel, battery, e-stop and motor telemetry.
   Motor plot, Sensors and Tuning stay separate pages. The old Flutter app is flutter.html.
 -->
@@ -35,13 +38,15 @@
   nav a { color: var(--text); text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
   nav a:hover { border-color: var(--black); }
   main { flex: 1; display: flex; min-height: 0; }
-  #side { width: 330px; padding: 14px 16px; border-right: 1px solid var(--line); overflow-y: auto;
+  #side { width: 360px; padding: 14px 16px; border-right: 1px solid var(--line); overflow-y: auto;
           display: flex; flex-direction: column; gap: 14px; }
+  #side > * { flex-shrink: 0; }      /* a long panel scrolls; the mode buttons and STOP never get squeezed */
   #map { flex: 1; position: relative; min-width: 0; }
   canvas { display: block; width: 100%; height: 100%; }
   .seg { display: flex; border: 1px solid var(--black); border-radius: 10px; overflow: hidden; }
-  .seg button { flex: 1; padding: 9px 0; border: none; background: var(--bg); color: var(--text); font: inherit;
-                font-weight: 600; cursor: pointer; }
+  .seg button { flex: 1 1 auto; padding: 9px 6px; border: none; background: var(--bg); color: var(--text); font: inherit;
+                font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid var(--black); }
   .seg button.on { background: var(--black); color: #fff; }
   button { font: inherit; }
   #stop { width: 100%; padding: 16px 0; border: none; border-radius: 10px; background: var(--red); color: #fff;
@@ -66,6 +71,27 @@
   #hold { display: none; padding: 8px 10px; border-radius: 8px; background: #fdecea; color: var(--red); font-weight: 600; }
   #autoState { font-size: 18px; font-weight: 700; }
   #autoReason { color: var(--muted); min-height: 1.4em; }
+  .btn2 { padding: 9px 10px; border: 1px solid var(--black); border-radius: 10px; background: var(--bg);
+          color: var(--text); font-weight: 600; cursor: pointer; }
+  .btn2:disabled, .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn.go { background: var(--green); }
+  .vbtns { display: flex; gap: 6px; margin: 8px 0; } .vbtns .btn { flex: 1; }
+  #vState { font-size: 17px; font-weight: 700; }
+  #vMsg { color: var(--muted); min-height: 1.4em; }
+  #vWarn { color: var(--amber); font-size: 13px; }
+  #vQ { border: 2px solid var(--red); border-radius: 10px; padding: 10px; margin-top: 8px; }
+  #vQ .vbtns { flex-wrap: wrap; } #vQ .btn { background: var(--red); }
+  #vAvg { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; display: none; }
+  #vAvgBar { height: 100%; width: 0; background: var(--accent); }
+  #vList { margin: 6px 0 0; padding-left: 22px; font-size: 13px; max-height: 150px; overflow-y: auto; }
+  #vList li.warn { color: var(--amber); }
+  .vrow { display: flex; gap: 6px; } .vrow input { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--line);
+          border-radius: 8px; font: inherit; }
+  #vRoutes { margin-top: 6px; font-size: 13px; }
+  #vRoutes div { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #vRoutes span { flex: 1; } #vRoutes button { padding: 3px 8px; border-radius: 6px; }
+  #vEvents { font-size: 12px; color: var(--muted); margin: 6px 0 0; padding: 0; list-style: none;
+             font-variant-numeric: tabular-nums; }
   #mapMsg { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); color: var(--muted);
             text-align: center; max-width: 420px; display: none; }
   #legend { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); }
@@ -90,9 +116,23 @@
 </header>
 <main>
   <div id="side">
-    <div class="seg"><button id="mManual" class="on">Manual</button><button id="mAuto">Autonomous</button></div>
+    <div class="seg"><button id="mManual" class="on">Manual</button><button id="mAuto">Autonomous</button><button id="mVine">Vineyard navigation</button></div>
     <button id="stop" title="Space">STOP</button>
     <div id="hold">Stopped after a lost connection. Release all keys to drive again.</div>
+
+    <div id="vineTop" style="display:none">
+      <h2>Vineyard navigation</h2>
+      <div id="vState">–</div>
+      <div id="vMsg"></div>
+      <div id="vWarn"></div>
+      <div id="vQ" style="display:none"><div id="vQText"></div><div class="vbtns" id="vQBtns"></div></div>
+      <div class="vbtns">
+        <button class="btn go" id="vRun">Run navigation</button>
+        <button class="btn2" id="vRestart" style="display:none">Start over</button>
+      </div>
+      <div class="help" id="vRunHelp" style="text-align:left"></div>
+      <ul id="vEvents"></ul>
+    </div>
 
     <div id="manual">
       <h2>Drive</h2>
@@ -120,6 +160,24 @@
         It stops on STOP / Space, the e-stop, or if this page is closed or loses connection for 1 s.</div>
     </div>
 
+    <div id="vineRec" style="display:none">
+      <h2>1 · Record waypoints</h2>
+      <div id="vNext" style="font-weight:600">–</div>
+      <div class="vbtns">
+        <button class="btn" id="vAdd">Add waypoint</button>
+        <button class="btn2" id="vUndo">Undo</button>
+        <button class="btn2" id="vClear" title="start a new route">New</button>
+      </div>
+      <div id="vAvg"><div id="vAvgBar"></div></div>
+      <div class="help" style="text-align:left">Drive with the keys. Stop in the middle of the alley, level with the
+        end posts of the rows, and press Add waypoint: once at the start and once at the end of every alley, in
+        the order to drive them. The rover must stand still for 3 s while the GPS is averaged.</div>
+      <ol id="vList"></ol>
+      <h2 style="margin-top:14px">2 · Save / load</h2>
+      <div class="vrow"><input id="vName" placeholder="route name" maxlength="60"><button class="btn2" id="vSave">Save</button></div>
+      <div id="vRoutes"></div>
+    </div>
+
     <div>
       <h2>Now</h2>
       <table>
@@ -141,6 +199,7 @@
   'use strict';
   var host = location.hostname || 'localhost';
   var AUTO = 'http://' + host + ':8095';
+  var VINE = 'http://' + host + ':8096';
   var $ = function (id) { return document.getElementById(id); };
   function chip(id, cls, text) { var c = $(id); c.className = 'chip ' + (cls || ''); c.lastElementChild.textContent = text; }
 
@@ -178,25 +237,43 @@
 
   // ── mode ─────────────────────────────────────────────────────────────────────
   var mode = 'manual';
-  function post(path, body) {
-    return fetch(AUTO + path, {method: 'POST', headers: {'Content-Type': 'application/json'},
+  function postTo(base, path, body) {
+    return fetch(base + path, {method: 'POST', headers: {'Content-Type': 'application/json'},
                                body: JSON.stringify(body || {})}).then(function (r) { return r.json(); });
   }
+  function post(path, body) { return postTo(AUTO, path, body); }
+  function vpost(path, body) { return postTo(VINE, path, body); }
   function stopAuto(reason) { return post('/stop', {reason: reason || 'STOP pressed'}).catch(function () {}); }
+  function stopVine(reason) { return vpost('/stop', {reason: reason || 'STOP pressed'}).catch(function () {}); }
   function zero() { send({op: 'publish', topic: '/cmd_vel', msg: {linear: {x: 0, y: 0, z: 0}, angular: {x: 0, y: 0, z: 0}}}); }
   function setMode(m) {
     if (m === mode) return;
     releaseAll(); zero();
-    if (m === 'manual') stopAuto('back to manual control');
+    // leaving a mode (or going back to manual) always stops what it drives
+    var why = m === 'manual' ? 'back to manual control' : 'another mode was chosen';
+    if (m === 'manual' || mode === 'auto') stopAuto(why);
+    if (m === 'manual' || mode === 'vineyard') stopVine(why);
     mode = m;
     $('mManual').className = m === 'manual' ? 'on' : '';
     $('mAuto').className = m === 'auto' ? 'on' : '';
-    $('manual').style.display = m === 'manual' ? '' : 'none';
+    $('mVine').className = m === 'vineyard' ? 'on' : '';
     $('auto').style.display = m === 'auto' ? '' : 'none';
+    $('vineTop').style.display = $('vineRec').style.display = m === 'vineyard' ? '' : 'none';
+    $('legend').textContent = m === 'vineyard'
+      ? 'Vineyard from above · north up · dots: waypoints (filled = alley start) · blue: alleys · orange: A* path'
+      : 'LiDAR view from above · 1 m grid · rover in the middle, front up';
+    showDrive();
+    if (m === 'vineyard') loadRoutes();
   }
   $('mManual').onclick = function () { setMode('manual'); };
   $('mAuto').onclick = function () { setMode('auto'); };
-  function stopAll(reason) { releaseAll(); zero(); zero(); stopAuto(reason); }
+  $('mVine').onclick = function () { setMode('vineyard'); };
+  // the keys drive in Manual, and in Vineyard navigation while recording (not while the route runs
+  // or a waypoint is being averaged: then this page sends nothing to the motors)
+  function vineDriving() { return !!vs && (vs.state === 'running' || vs.state === 'waiting_gps'); }
+  function canDrive() { return mode === 'manual' || (mode === 'vineyard' && !vineDriving() && !(vs && vs.averaging)); }
+  function showDrive() { $('manual').style.display = mode === 'manual' || (mode === 'vineyard' && !vineDriving()) ? '' : 'none'; }
+  function stopAll(reason) { releaseAll(); zero(); zero(); stopAuto(reason); stopVine(reason); }
   $('stop').onclick = function () { stopAll('STOP pressed'); };
 
   // ── keyboard driving ────────────────────────────────────────────────────────
@@ -210,7 +287,7 @@
     cmd.v = v * +$('vMax').value; cmd.w = w * +$('wMax').value;
   }
   function tick() {
-    if (mode !== 'manual') return;
+    if (!canDrive()) { if (anyHeld()) { held.F = held.B = held.L = held.R = false; showKeys(); } return; }
     if (anyHeld()) {
       compute();
       send({op: 'publish', topic: '/cmd_vel', msg: {linear: {x: cmd.v, y: 0, z: 0}, angular: {x: 0, y: 0, z: cmd.w}}});
@@ -220,30 +297,40 @@
   }
   setInterval(tick, 100);                          // 10 Hz while a key is held (driver stops after 0.5 s without)
   function releaseAll() { held.F = held.B = held.L = held.R = false; showKeys(); zeroLeft = 3; }
+  function typing(e) { var t = e.target; return t && t.tagName === 'INPUT' && t.type !== 'range'; }
+  function autoDriving() { return vineDriving() || (!!st && st.state === 'running'); }
   window.addEventListener('keydown', function (e) {
-    if (e.code === 'Space') { e.preventDefault(); stopAll('STOP pressed (Space)'); return; }
+    // Space = STOP; in a text field it types a space, unless something drives by itself
+    if (e.code === 'Space' && !(typing(e) && !autoDriving())) { e.preventDefault(); stopAll('STOP pressed (Space)'); return; }
     var k = KEYS[e.code];
-    if (!k) return;
+    if (!k || typing(e)) return;
     e.preventDefault();                            // arrows must not move a slider or the page
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    if (mode !== 'manual' || e.repeat) return;
+    if (!canDrive() || e.repeat) return;
     held[k] = true; showKeys(); tick();
   }, true);
   window.addEventListener('keyup', function (e) {
     var k = KEYS[e.code];
     if (!k) return;
-    e.preventDefault();
+    if (!typing(e)) e.preventDefault();               // releasing always counts, even in a text field
     held[k] = false; showKeys();
     if (!anyHeld()) { zeroLeft = 3; tick(); } else tick();
   }, true);
   // leaving the page (other tab/window) must never keep a key "held"
   window.addEventListener('blur', function () { if (anyHeld()) { releaseAll(); tick(); } });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { releaseAll(); zero(); if (mode === 'auto') stopAuto('web page hidden'); }
+    if (document.hidden) {
+      releaseAll(); zero();
+      if (mode === 'auto') stopAuto('web page hidden');
+      if (mode === 'vineyard') stopVine('web page hidden');
+    }
   });
   window.addEventListener('pagehide', function () {
     zero();
-    if (navigator.sendBeacon) navigator.sendBeacon(AUTO + '/stop', JSON.stringify({reason: 'web page closed'}));
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(AUTO + '/stop', JSON.stringify({reason: 'web page closed'}));
+      navigator.sendBeacon(VINE + '/stop', JSON.stringify({reason: 'web page closed'}));
+    }
   });
 
   function slider(id, unit, digits) {
@@ -285,14 +372,22 @@
       $('tGap').className = tele.gap > 0.25 ? 'bad' : '';
       $('hold').style.display = tele.hold ? 'block' : 'none';
     }
-    $('tCmd').textContent = mode === 'manual' ? cmd.v.toFixed(2) + ' m/s · ' + cmd.w.toFixed(2) + ' rad/s'
-      : (st ? st.cmd[0].toFixed(2) + ' m/s · ' + st.cmd[1].toFixed(2) + ' rad/s' : '–');
-    // LiDAR / autonomy
-    var sa = st && st.ages ? st.ages.scan : null;
-    if (!autoOk) chip('cLidar', 'bad', 'LiDAR: not running');
+    var other = mode === 'vineyard' ? (vineDriving() ? vs.cmd : null) : mode === 'auto' && st ? st.cmd : null;
+    $('tCmd').textContent = canDrive() ? cmd.v.toFixed(2) + ' m/s · ' + cmd.w.toFixed(2) + ' rad/s'
+      : (other ? other[0].toFixed(2) + ' m/s · ' + other[1].toFixed(2) + ' rad/s' : '–');
+    // LiDAR: from whichever autonomy part is running (indoor 8095, vineyard 8096)
+    var src = autoOk && st ? st : vineOk && vs ? vs : null;
+    var sa = src && src.ages ? src.ages.scan : null;
+    if (!src) chip('cLidar', 'bad', 'LiDAR: not running');
     else chip('cLidar', sa != null && sa < 0.5 ? 'ok' : 'bad', sa == null ? 'LiDAR: no scan' : sa < 0.5 ? 'LiDAR OK' : 'LiDAR ' + sa.toFixed(1) + ' s old');
     var msg = $('mapMsg');
-    if (!autoOk) {
+    if (mode === 'vineyard') {
+      var vv = vs && vs.view;
+      msg.style.display = vineOk && vv && (vv.rover || (vv.waypoints || []).length) ? 'none' : 'block';
+      msg.innerHTML = !vineOk ? 'Vineyard navigation is not running on the rover (port 8096).<br>' +
+        'It starts with the rover when vineyard_nav is installed (fieldfriend.launch.py, vineyard:=true).'
+        : 'Waiting for a GPS fix…';
+    } else if (!autoOk) {
       msg.style.display = 'block';
       msg.innerHTML = 'No LiDAR view: the LiDAR / autonomy part is not running on the rover.<br>' +
         'It starts with the rover when the Mid-70 driver and vineyard_nav are installed.';
@@ -309,6 +404,136 @@
     }
   }
   setInterval(panel, 250);
+
+  // ── vineyard navigation (port 8096). Polling /state in this mode is its heartbeat ──
+  var vs = null, vineOk = false, vErr = null, qKey = null, listKey = null;
+  function vpoll() {
+    var peek = mode !== 'vineyard';
+    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 900);
+    fetch(VINE + '/state' + (peek ? '?peek=1' : ''), {signal: ctl.signal, cache: 'no-store'})
+      .then(function (r) { return r.json(); })
+      .then(function (s) { vs = s; vineOk = true; })
+      .catch(function () { vineOk = false; vs = null; })
+      .then(function () { clearTimeout(timer); setTimeout(vpoll, mode === 'vineyard' ? 250 : 1000); vpanel(); });
+  }
+  vpoll();
+  function vact(path, body) {
+    return vpost(path, body).then(function (r) {
+      vErr = r && !r.ok ? {text: r.message, t: Date.now()} : null;
+      return r;
+    }).catch(function () { vErr = {text: 'vineyard node not reachable', t: Date.now()}; });
+  }
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+  var Q_LABEL = {detour: 'Go around (A*)', skip: 'Skip this alley', wait: 'Wait'};
+  var QUALITY = {rtk_fixed: 'RTK', rtk_float: 'RTK float', single: 'no RTK'};
+  function vpanel() {
+    $('mVine').textContent = vineDriving() ? 'Vineyard navigation ●' : 'Vineyard navigation';
+    if (mode !== 'vineyard') return;
+    showDrive();
+    var ids = ['vRun', 'vRestart', 'vAdd', 'vUndo', 'vClear', 'vSave'];
+    if (!vineOk || !vs) {
+      $('vState').textContent = 'not available'; $('vState').style.color = 'var(--text)';
+      $('vMsg').textContent = 'The vineyard node is not running on the rover (port 8096).';
+      ids.forEach(function (id) { $(id).disabled = true; });
+      $('vQ').style.display = 'none';
+      return;
+    }
+    var stt = vs.state, driving = vineDriving(), resumable = stt === 'paused' || stt === 'failed';
+    $('vState').textContent = vs.label;
+    $('vState').style.color = vs.question || resumable ? 'var(--red)' : driving ? 'var(--green)' : 'var(--text)';
+    $('vMsg').textContent = vs.message || '';
+    var warn = (vs.warnings || []).slice();
+    if (vs.plan_error) warn.unshift(vs.plan_error);
+    if (!vs.gps || vs.ages.gps == null || vs.ages.gps > 2) warn.unshift('No GPS fix');
+    else if (vs.gps.quality !== 'rtk_fixed') warn.unshift('GPS: ' + (QUALITY[vs.gps.quality] || vs.gps.quality) + ' (waypoints less accurate)');
+    if (vErr && Date.now() - vErr.t < 5000) warn.unshift(vErr.text);
+    $('vWarn').textContent = warn.join(' · ');
+    // blocked in an alley: the operator decides
+    var q = vs.question, key = q ? q.text + q.options.join() : null;
+    $('vQ').style.display = q ? '' : 'none';
+    if (key !== qKey) {
+      qKey = key; $('vQBtns').innerHTML = '';
+      if (q) {
+        $('vQText').textContent = q.text;
+        q.options.forEach(function (o) {
+          var b = el('button', Q_LABEL[o] || o, 'btn');
+          b.onclick = function () { vact('/answer', {choice: o}); };
+          $('vQBtns').appendChild(b);
+        });
+      }
+    }
+    $('vRun').textContent = driving ? 'Running…' : resumable ? 'Continue route' : 'Run navigation';
+    $('vRun').disabled = driving || !!vs.averaging || (!resumable && vs.count < 2);
+    $('vRestart').style.display = resumable ? '' : 'none';
+    $('vRestart').disabled = vs.count < 2;
+    var v = vs.view || {};
+    $('vRunHelp').textContent = driving ? 'STOP, Space or Manual pauses it at once. Keep this page open and in front.'
+      : resumable ? 'Continue route goes on from here; Start over drives from alley 1 again.'
+      : vs.count >= 2 ? 'Drive back to waypoint 1 first, facing down alley 1' +
+        (v.to_start != null ? ' (now ' + v.to_start.toFixed(1) + ' m away)' : '') + ', then Run navigation.'
+      : 'Record a route first, or load one.';
+    $('vEvents').innerHTML = '';
+    (vs.events || []).forEach(function (e) { $('vEvents').appendChild(el('li', e)); });
+    // recording
+    var edit = !vs.navigating;
+    $('vNext').textContent = vs.averaging ? 'Averaging the GPS… keep still'
+      : 'Next: ' + vs.next + (vs.route_name ? '  ·  "' + vs.route_name + '"' + (vs.dirty ? ' (changed)' : '') : '');
+    $('vAdd').disabled = !edit || !!vs.averaging || !vs.gps;
+    $('vUndo').disabled = !edit || (!vs.count && !vs.averaging);
+    $('vClear').disabled = !edit || (!vs.count && !vs.averaging);
+    $('vSave').disabled = vs.count < 2;
+    $('vAvg').style.display = vs.averaging ? 'block' : 'none';
+    $('vAvgBar').style.width = vs.averaging ? Math.round(vs.averaging.progress * 100) + '%' : '0';
+    var wps = v.waypoints || [], lk = JSON.stringify(wps);
+    if (lk !== listKey) {
+      listKey = lk; $('vList').innerHTML = '';
+      wps.forEach(function (w) {
+        var good = w.quality === 'rtk_fixed';
+        $('vList').appendChild(el('li', w.role + ' of alley ' + w.alley +
+          (w.spread != null ? ' · ±' + w.spread.toFixed(2) + ' m' : '') + ' · ' + (QUALITY[w.quality] || w.quality || ''),
+          good ? '' : 'warn'));
+      });
+      $('vList').scrollTop = 1e6;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#vRoutes button'), function (b) { b.disabled = !edit && b.dataset.kind === 'load'; });
+  }
+  function loadRoutes() {
+    fetch(VINE + '/routes', {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
+      var box = $('vRoutes'); box.innerHTML = '';
+      if (!d.routes.length) { box.textContent = 'No saved routes yet.'; return; }
+      d.routes.forEach(function (r) {
+        var row = el('div');
+        row.appendChild(el('span', r.name + ' · ' + r.alleys + (r.alleys === 1 ? ' alley' : ' alleys') +
+                                   (r.saved ? ' · ' + r.saved.slice(5, 16) : '')));
+        var load = el('button', 'Load', 'btn2'), del = el('button', 'Delete', 'btn2');
+        load.dataset.kind = 'load';
+        load.onclick = function () {
+          if (vs && vs.dirty && vs.count && !confirm('Load "' + r.name + '"? The unsaved waypoints are lost.')) return;
+          vact('/route/load', {name: r.name}).then(function (res) { if (res && res.ok) $('vName').value = r.name; });
+        };
+        del.onclick = function () {
+          if (confirm('Delete the route "' + r.name + '"? This cannot be undone.')) vact('/route/delete', {name: r.name}).then(loadRoutes);
+        };
+        row.appendChild(load); row.appendChild(del); box.appendChild(row);
+      });
+    }).catch(function () { $('vRoutes').textContent = 'Saved routes not available.'; });
+  }
+  $('vAdd').onclick = function () { releaseAll(); zero(); vact('/waypoint/add'); };
+  $('vUndo').onclick = function () { vact('/waypoint/undo'); };
+  $('vClear').onclick = function () {
+    if (!vs || !vs.dirty || !vs.count || confirm('Start a new route? The unsaved waypoints are lost.')) vact('/waypoint/clear');
+  };
+  function save() {
+    var n = $('vName').value.trim();
+    if (!n) { $('vName').focus(); return; }
+    $('vName').blur();
+    vact('/route/save', {name: n}).then(loadRoutes);
+  }
+  $('vSave').onclick = save;
+  $('vName').addEventListener('keydown', function (e) { if (e.key === 'Enter') save(); });
+  function go(body) { releaseAll(); zeroLeft = 0; zero(); vact('/run', body); }   // no zeros after this: the route drives now
+  $('vRun').onclick = function () { go({}); };
+  $('vRestart').onclick = function () { if (confirm('Start the route again from alley 1?')) go({restart: true}); };
 
   // ── LiDAR drawing (rover frame: x ahead = up, y left = left) ─────────────────
   var canvas = $('c'), ctx = canvas.getContext('2d');
@@ -333,6 +558,7 @@
     requestAnimationFrame(draw);
     var w = W(), h = H(), s = S();
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+    if (mode === 'vineyard') { drawVine(w, h); return; }
     ctx.strokeStyle = '#ececec'; ctx.lineWidth = 1; ctx.beginPath();
     for (var gx = -V.behind; gx <= V.ahead; gx++) { ctx.moveTo(0, Y(gx, 0)); ctx.lineTo(w, Y(gx, 0)); }
     for (var gy = -8; gy <= 8; gy++) { ctx.moveTo(X(0, gy), 0); ctx.lineTo(X(0, gy), h); }
@@ -370,7 +596,95 @@
     ctx.beginPath(); ctx.moveTo(X(L / 2, 0), Y(L / 2, 0) + 2); ctx.lineTo(X(L / 2 - 0.25, 0.15), Y(L / 2 - 0.25, 0));
     ctx.lineTo(X(L / 2 - 0.25, -0.15), Y(L / 2 - 0.25, 0)); ctx.closePath(); ctx.fillStyle = '#111111'; ctx.fill();
   }
+
+  // ── vineyard map (metres east / north of waypoint 1, north up) ─────────────────
+  function drawVine(w, h) {
+    var v = vs && vs.view;
+    if (!v || (!v.rover && !(v.waypoints || []).length)) return;
+    var xs = [], ys = [];
+    function add(p) { xs.push(p[0]); ys.push(p[1]); }
+    (v.waypoints || []).forEach(function (p) { add([p.x, p.y]); });
+    (v.rows || []).forEach(function (r) { add([r[0], r[1]]); add([r[2], r[3]]); });
+    (v.legs || []).forEach(function (l) { add(l.from); add(l.to); });
+    (v.path || []).forEach(add);
+    if (v.rover) add([v.rover.x, v.rover.y]);
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, sx = Math.max(16, x1 - x0 + 6), sy = Math.max(16, y1 - y0 + 6);
+    var k = Math.min(w / sx, h / sy);
+    function PX(x) { return w / 2 + (x - cx) * k; }
+    function PY(y) { return h / 2 - (y - cy) * k; }
+    function seg(a, b, color, width, dash) {
+      ctx.beginPath(); ctx.moveTo(PX(a[0]), PY(a[1])); ctx.lineTo(PX(b[0]), PY(b[1]));
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+    }
+    function poly(pts, color, width, dash) {
+      if (!pts || pts.length < 2) return;
+      ctx.beginPath(); ctx.moveTo(PX(pts[0][0]), PY(pts[0][1]));
+      for (var i = 1; i < pts.length; i++) ctx.lineTo(PX(pts[i][0]), PY(pts[i][1]));
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+    }
+    function arrow(a, b, color) {
+      var ang = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), x = PX(b[0]), y = PY(b[1]);
+      ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.lineTo(x - 11 * Math.cos(ang - 0.4), y - 11 * Math.sin(ang - 0.4));
+      ctx.lineTo(x - 11 * Math.cos(ang + 0.4), y - 11 * Math.sin(ang + 0.4));
+      ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+    }
+    // grid + scale
+    var span = Math.max(w, h) / k, step = span > 80 ? 10 : span > 30 ? 5 : 1;
+    ctx.strokeStyle = '#efefef'; ctx.lineWidth = 1; ctx.beginPath();
+    for (var gx = Math.floor((cx - w / 2 / k) / step) * step; gx <= cx + w / 2 / k; gx += step) { ctx.moveTo(PX(gx), 0); ctx.lineTo(PX(gx), h); }
+    for (var gy = Math.floor((cy - h / 2 / k) / step) * step; gy <= cy + h / 2 / k; gy += step) { ctx.moveTo(0, PY(gy)); ctx.lineTo(w, PY(gy)); }
+    ctx.stroke();
+    ctx.fillStyle = '#6b6b6b'; ctx.font = '12px sans-serif';
+    ctx.fillRect(w - 20 - step * k, h - 34, step * k, 3);
+    ctx.fillText(step + ' m', w - 20 - step * k, h - 40);
+    ctx.fillText('N ↑', w - 34, 20);
+    // rows (estimated from the waypoints), route legs
+    (v.rows || []).forEach(function (r) { seg([r[0], r[1]], [r[2], r[3]], '#9ccc65', Math.max(3, 0.25 * k)); });
+    var cur = vs.mission ? vs.mission.alley : null;
+    (v.legs || []).forEach(function (l) {
+      if (l.type === 'alley') {
+        var on = vineDriving() && l.alley === cur;
+        seg(l.from, l.to, '#1f5fbf', on ? 4 : 2.5); arrow(l.from, l.to, '#1f5fbf');
+        ctx.fillStyle = '#1f5fbf'; ctx.font = 'bold 13px sans-serif'; ctx.fillText(String(l.alley), PX(l.from[0]) + 6, PY(l.from[1]) - 6);
+      } else seg(l.from, l.to, '#9a9a9a', 1.5, [6, 5]);
+    });
+    poly(v.track, '#b8b8b8', 1.5);
+    poly(v.detour, '#c62828', 3, [7, 5]);
+    poly(v.path, '#ef6c00', 3);
+    ctx.fillStyle = '#111111';
+    (v.scan || []).forEach(function (p) { ctx.fillRect(PX(p[0]) - 1, PY(p[1]) - 1, 2.5, 2.5); });
+    // waypoints: filled = start of an alley, open = end
+    (v.waypoints || []).forEach(function (p, i) {
+      ctx.beginPath(); ctx.arc(PX(p.x), PY(p.y), 9, 0, 2 * Math.PI);
+      ctx.fillStyle = p.role === 'start' ? '#111111' : '#ffffff'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = p.quality === 'rtk_fixed' ? '#111111' : '#b26a00'; ctx.stroke();
+      ctx.fillStyle = p.role === 'start' ? '#ffffff' : '#111111'; ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), PX(p.x), PY(p.y));
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    });
+    // the rover: 1.0 x 0.6 m, dashed while its heading is not known yet
+    var r = v.rover;
+    if (r) {
+      ctx.save(); ctx.translate(PX(r.x), PY(r.y));
+      if (r.yaw != null) {
+        ctx.rotate(-r.yaw);
+        var L = Math.max(14, 1.0 * k), Wd = Math.max(9, 0.6 * k);
+        ctx.fillStyle = r.known ? 'rgba(17,17,17,.85)' : 'rgba(17,17,17,.25)';
+        ctx.fillRect(-L / 2, -Wd / 2, L, Wd);
+        ctx.strokeStyle = '#111111'; ctx.lineWidth = 2; ctx.setLineDash(r.known ? [] : [4, 3]); ctx.strokeRect(-L / 2, -Wd / 2, L, Wd);
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(L / 2 + 8, 0); ctx.lineTo(L / 2 - 2, -6); ctx.lineTo(L / 2 - 2, 6); ctx.closePath();
+        ctx.fillStyle = '#111111'; ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(7, 0.4 * k), 0, 2 * Math.PI); ctx.fillStyle = 'rgba(31,95,191,.5)'; ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
   resize(); draw();
+  if (/[?&]mode=vineyard/.test(location.search)) setMode('vineyard');
 })();
 </script>
 </body>

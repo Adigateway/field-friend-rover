@@ -241,6 +241,11 @@ class Mission:
         if (along is not None and est.heading_known and along >= row_len + 0.8
                 and f.state not in ('lost', 'stuck')):
             f.state = 'row_end'
+        if (f.state == 'lost' and along is not None and est.heading_known
+                and along >= row_len - self.LOST_NEAR_END):
+            # no rows in view, but it is at the row end anyway (e.g. it stopped there and the
+            # rows are now behind a forward-looking LiDAR): the alley is done, not lost
+            f.state = 'row_end'
         out = self._blocked_in_alley(leg, along, row_len, t)
         if out is not None:
             return out
@@ -262,6 +267,7 @@ class Mission:
         self._event(t, f'turning to alley {nxt["alley"]} (A*)')
         return 0.0, 0.0
 
+    LOST_NEAR_END = 1.0            # m before the row end: losing the rows there means they ended
     END_POST_TO_LAST_POINT = 1.2   # m: the last row point seen may be a guy-wire anchor beyond the end post
     ROWS_DISAGREE = 1.5            # m: one row "longer" than the other by more = something stands there
 

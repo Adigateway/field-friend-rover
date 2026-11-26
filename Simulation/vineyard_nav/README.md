@@ -11,7 +11,8 @@ Autonomous driving through the whole vineyard. It's built step by step against t
 | 4 | Obstacle stop in the alley | done |
 | 5 | Headland turn with A* around obstacles | done |
 | 6 | Mission manager: the whole vineyard by itself, on ROS | done |
-| 7 | **Blocked in an alley: go around with A\* (asks the operator), or skip the alley** | **done** |
+| 7 | Blocked in an alley: go around with A\* (asks the operator), or skip the alley | done |
+| 8 | **Vineyard navigation in the control app: record GPS waypoints, then drive the route** | **done in the simulator** |
 
 ## Step 2: the route
 
@@ -442,6 +443,19 @@ centre line behind the obstacle and finished the route. No contact.
 rover (about 30–45 cm from the centre) to drop an obstacle. To see "skip", click in the
 **middle** of the alley.
 
+## Vineyard navigation mode (control app)
+
+Record the route with the rover instead of a vineyard file: at the **start and the end of every
+alley** (in the middle of the alley, level with the end posts) press **Add waypoint** in the
+control app; save it; drive back to waypoint 1; **Run navigation**. The same mission runs
+(`MissionRunner(spec, route=...)`), with the route and estimated rows made from the waypoint
+pairs by `recorded_route.py`. Details, safety and results: [../README.md](../README.md) step 11.
+
+```bash
+PYTHONPATH=../vineyard_sim python3 -m vineyard_nav.vineyard_mode_sim     # laptop: http://localhost:8080
+ros2 launch vineyard_nav vineyard.launch.py                              # rover (fieldfriend.launch.py starts it)
+```
+
 ## Files
 
 ```
@@ -461,12 +475,18 @@ vineyard_nav/
   runner.py        start / pause / resume / stop, e-stop, sensor timeouts (used by the ROS node)
   mission_node.py  ROS node: the whole mission on the rover
   drive_route.py   watch the whole mission in the simulator (laptop)
-launch/mission.launch.py
+  recorded_route.py  route + estimated rows from recorded waypoint pairs; route files
+  vineyard_mode.py   "Vineyard navigation": record / save / load / run / stop, safety checks
+  vineyard_web.py    its HTTP API (port 8096) for the control app
+  vineyard_node.py   ROS node for it (ros2 run vineyard_nav vineyard_mode)
+  vineyard_mode_sim.py  the control app against the simulator (laptop)
+  fake_rosbridge.py  stand-in for rosbridge on the laptop (keys, e-stop, battery)
+launch/mission.launch.py, launch/vineyard.launch.py
   row_follower_node.py  ROS node for row following
   follow_row.py    watch the follower drive the simulator (laptop)
   evaluate.py      score the follower in the simulator, faster than real time
 test/test_route.py, test/test_row_follow.py, test/test_obstacle.py, test/test_headland.py,
-test/test_mission.py, test/test_detour.py
+test/test_mission.py, test/test_detour.py, test/test_vineyard_mode.py
 ```
 
 ## Tests

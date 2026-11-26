@@ -3,7 +3,7 @@ from launch_ros.actions import Node
 from launch.actions import (TimerAction, IncludeLaunchDescription, ExecuteProcess, DeclareLaunchArgument,
                             LogInfo)
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch.launch_description_sources import AnyLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
 import os
@@ -95,9 +95,16 @@ def generate_launch_description():
     # pressed on that page. Each part lives in its own workspace in the container, so each is
     # started through its own setup.bash; if one isn't installed, the robot starts without it.
     # Switch off with:  ros2 launch .../fieldfriend.launch.py autonomy:=false
+    # The vineyard navigation mode (record GPS waypoints, then drive the route: GPS + LiDAR rows +
+    # A* turns) comes with it, API on port 8096, opened from the app's "Vineyard navigation" mode;
+    # it only drives after "Run navigation". Leave just that one out with vineyard:=false.
     autonomy_arg = DeclareLaunchArgument('autonomy', default_value='true',
-                                         description='start the autonomous (indoor) mode, idle until START')
+                                         description='start the autonomous modes (indoor, vineyard), idle until started')
+    vineyard_arg = DeclareLaunchArgument('vineyard', default_value='true',
+                                         description='start the vineyard navigation mode (needs autonomy:=true)')
     on = IfCondition(LaunchConfiguration('autonomy'))
+    vineyard_on = IfCondition(PythonExpression(["'", LaunchConfiguration('autonomy'), "'.lower() == 'true' and '",
+                                                LaunchConfiguration('vineyard'), "'.lower() == 'true'"]))
     livox_setup, nav_setup = '/root/livox_ws/install/setup.bash', '/root/sim_ws/install/setup.bash'
     autonomy = []
     if os.path.exists(livox_setup) and os.path.exists(nav_setup):
@@ -107,6 +114,10 @@ def generate_launch_description():
             TimerAction(period=4.0, actions=[ExecuteProcess(
                 cmd=['bash', '-c', f'source {nav_setup} && exec ros2 launch vineyard_nav indoor.launch.py'],
                 output='screen', condition=on)]),
+            # uses the /scan that indoor.launch.py makes from the Mid-70 cloud
+            TimerAction(period=6.0, actions=[ExecuteProcess(
+                cmd=['bash', '-c', f'source {nav_setup} && exec ros2 launch vineyard_nav vineyard.launch.py'],
+                output='screen', condition=vineyard_on)]),
         ]
     else:
         autonomy = [LogInfo(msg='Autonomous mode not installed (needs /root/livox_ws and /root/sim_ws): '
@@ -119,6 +130,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         autonomy_arg,
+        vineyard_arg,
         camera_arg,
         web_app,
         robot_brain_node,

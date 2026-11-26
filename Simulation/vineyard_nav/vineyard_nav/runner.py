@@ -30,8 +30,12 @@ from vineyard_nav.route import alley_position, plan_route
 
 class MissionRunner:
     def __init__(self, spec, alleys=None, include_outer=False, sensor_timeout=0.5,
-                 follower_kw=None, turn_kw=None, detour='ask', stall_time=3.0, gps_timeout=3.0):
+                 follower_kw=None, turn_kw=None, detour='ask', stall_time=3.0, gps_timeout=3.0,
+                 route=None):
+        """route: drive this route as it is (e.g. recorded_route.build) instead of planning one
+        from the vineyard file and the first GPS fix."""
         self.spec = spec
+        self.fixed_route = route
         self.alleys = alleys
         self.include_outer = include_outer
         self.sensor_timeout = sensor_timeout
@@ -50,6 +54,27 @@ class MissionRunner:
         self.t_gps = None
         self._stall = None          # (t, x, y) where the odometry was when it started driving
         self._one_sided = None      # (t, side) since when the LiDAR sees only one row in an alley
+        self._frozen_at = None      # runner time when the mission stopped driving (paused / failed)
+        self._frozen_total = 0.0    # s it stood still in all, see mission_time()
+
+    def mission_time(self, t=None):
+        """The Mission's clock: runner time without the time it stood paused or failed. Nothing
+        the Mission remembers by time (the headland map of the last 12 s of LiDAR, how long it has
+        been blocked, when it last saw the rows) ages while it waits for the operator, so it goes
+        on after a STOP exactly as if it had not stopped. Its event log uses this clock too."""
+        t = self.t if t is None else t
+        if self._frozen_at is not None:
+            t = min(t, self._frozen_at)
+        return t - self._frozen_total
+
+    def _freeze(self):
+        if self._frozen_at is None:
+            self._frozen_at = self.t
+
+    def _thaw(self):
+        if self._frozen_at is not None:
+            self._frozen_total += self.t - self._frozen_at
+            self._frozen_at = None
 
     # ── operator commands ─────────────────────────────────────────────────────
     def start(self):
@@ -58,6 +83,7 @@ class MissionRunner:
         if self.estop:
             return False, 'e-stop is pressed'
         self.mission = None
+        self._frozen_at, self._frozen_total = None, 0.0
         self.state = 'waiting_gps'
         return True, 'started: waiting for GPS'
 
@@ -66,7 +92,8 @@ class MissionRunner:
             return False, f'not running ({self.state})'
         self.state, self.pause_reason = 'paused', reason
         if self.mission:
-            self.mission._event(self.t, f'paused ({reason})')
+            self.mission._event(self.mission_time(), f'paused ({reason})')
+        self._freeze()
         return True, f'paused ({reason})'
 
     def resume(self):
@@ -75,12 +102,15 @@ class MissionRunner:
         if self.state == 'paused':
             self.state = 'running' if self.mission else 'waiting_gps'
             self.pause_reason = None
-            self._stall = None
+            self._stall = self._one_sided = None
             self.sensor_problem = None
+            self._thaw()
             if self.mission:
-                self.mission._event(self.t, 'resumed')
+                self.mission._event(self.mission_time(), 'resumed')
             return True, 'resumed'
         if self.state == 'failed' and self.mission and self.mission.retry():
+            self._thaw()
+            self._stall = self._one_sided = None
             self.state = 'running'
             return True, f'retrying: {self.mission.phase}'
         return False, f'nothing to resume ({self.state})'
@@ -110,9 +140,12 @@ class MissionRunner:
     def on_gps(self, lat, lon, rtk, t):
         self.t = self.t_gps = t
         if self.state == 'waiting_gps' and self.odom is not None:
-            o = self.spec['origin']
-            start = to_local(lat, lon, o['lat'], o['lon'])
-            self.route = plan_route(self.spec, start=start, include_outer=self.include_outer)
+            if self.fixed_route is not None:
+                self.route = self.fixed_route
+            else:
+                o = self.spec['origin']
+                start = to_local(lat, lon, o['lat'], o['lon'])
+                self.route = plan_route(self.spec, start=start, include_outer=self.include_outer)
             self.mission = Mission(self.spec, self.route, self.follower_kw, self.turn_kw, self.alleys,
                                    detour=self.detour)
             self.mission.on_odom(*self.odom)
@@ -137,9 +170,10 @@ class MissionRunner:
         self.sensor_problem = None
         if self._lidar_one_sided(points, t):
             return 0.0, 0.0
-        v, w = self.mission.on_scan(points, t)
+        v, w = self.mission.on_scan(points, self.mission_time(t))
         if self.mission.phase in ('done', 'failed'):
             self.state = self.mission.phase
+            self._freeze()
             return 0.0, 0.0
         if self._stalled(v, t):
             return 0.0, 0.0
