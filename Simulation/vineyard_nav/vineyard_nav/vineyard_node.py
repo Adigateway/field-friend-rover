@@ -156,7 +156,11 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
-        node._send_zero()
+        if rclpy.ok():          # after Ctrl+C ROS may already be shut down: nothing can be sent then
+            try:
+                node._send_zero()
+            except Exception:   # noqa: BLE001
+                pass
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
