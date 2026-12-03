@@ -438,6 +438,9 @@ class FieldFriendODriveDriver(Node):
             with self._lock:
                 self._target = (0.0, 0.0)
                 was_held, self._link_hold = self._link_hold, False
+                # Standing still is not a gap: the next drive command must not be measured
+                # against the last one before this stop (pressing a key again 1 s later)
+                self._last_cmd_time = 0.0
             if was_held:
                 self.get_logger().info("Controls released after a connection gap – may drive again")
             return
