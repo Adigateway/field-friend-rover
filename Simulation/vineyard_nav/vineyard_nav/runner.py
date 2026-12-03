@@ -185,7 +185,10 @@ class MissionRunner:
         then be blind on that side, so pause."""
         m = self.mission
         leg = m.legs[m.leg_i]
-        if m.phase != 'alley' or None in leg.get('between', ()):   # outer lane: one row only
+        if (m.phase != 'alley' or None in leg.get('between', ())   # outer lane: one row only
+                or m.rows_both_scans < 30 or m.follower.state == 'gps_lane'):
+            # only where both rows were really seen in this alley (3 s): with no rows at all
+            # (a parking lot) one side seeing a car is not a covered LiDAR
             self._one_sided = None
             return False
         pose = m.est.pose()

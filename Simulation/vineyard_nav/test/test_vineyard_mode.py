@@ -482,5 +482,67 @@ class RecordedRouteInSimTest(unittest.TestCase):
         self.check_done()
 
 
+@unittest.skipUnless(HAVE_SIM, 'vineyard_sim not on the path (PYTHONPATH=../vineyard_sim)')
+class ParkingLotTest(RecordedRouteInSimTest):
+    """No vineyard: an open parking lot with a line of parked cars beside lane 1 and nothing else.
+    Three lanes recorded as waypoint pairs (6 m apart); it must drive all of them by GPS where
+    there are no rows, stop for a person, and reach every waypoint."""
+
+    # the vineyard tests of the base class don't apply here
+    test_whole_recorded_route = test_stop_at_the_row_end_then_continue = None
+    test_stop_next_to_a_box_in_the_headland_then_continue = test_blocked_alley_operator_says_go_around = None
+
+    LANES = [((0.0, 2.0), (0.0, 22.0)), ((6.0, 22.0), (6.0, 2.0)), ((12.0, 2.0), (12.0, 22.0))]
+
+    def setUp(self):
+        from vineyard_sim.sim import Simulation
+        from vineyard_sim.world import Room
+        cars = [(-2.2, y, 0.45) for y in [6.0 + 0.8 * i for i in range(12)]]     # parked cars, left of lane 1
+        self.sim = Simulation(Room(boxes=cars, name='parking lot'), seed=3, lidar='mid70',
+                              lidar_mount=(0.3, -0.3), start=(0.0, -1.0, math.pi / 2))
+        self.mode = VineyardMode(route_dir=tempfile.mkdtemp())
+        self.last = {'odom': None, 'gps': None, 'scan': None}
+
+    def record(self):
+        sim, m = self.sim, self.mode
+        start = (sim.x, sim.y, sim.yaw)
+        for lane in self.LANES:
+            for x, y in lane:
+                sim.x, sim.y = x, y
+                for _ in range(10):
+                    self.tick()
+                self.assertTrue(m.add_waypoint(sim.t)[0])
+                while m.averaging:
+                    self.tick()
+        sim.x, sim.y, sim.yaw = start
+        for _ in range(30):
+            self.tick()
+
+    def test_drives_every_lane_without_rows(self):
+        self.record()
+        m, sim = self.mode, self.sim
+        person = (6.0, 12.0)
+        sim.world.add(*person, 0.25, 'obstacle')
+        closest = [1e9] * 6
+        pts = [p for lane in self.LANES for p in lane]
+        state = {}
+
+        def watch():
+            for i, (x, y) in enumerate(pts):
+                closest[i] = min(closest[i], math.hypot(sim.x - x, sim.y - y))
+            f = m.runner.mission.follower if m.runner and m.runner.mission else None
+            if f and f.state == 'blocked' and f.obstacles.blocked_for(sim.t) > 8 and 'gone' not in state:
+                state['gone'] = sim.world.remove_obstacle_near(*person)    # the person walks off
+            if f and f.state == 'gps_lane':
+                state['gps_lane'] = True
+        self.assertTrue(m.run(sim.t)[0])
+        self.drive(on_scan=watch)
+        self.check_done()
+        self.assertTrue(state.get('gps_lane'))
+        self.assertTrue(state.get('gone'), 'never stopped for the person')
+        for i, d in enumerate(closest):
+            self.assertLess(d, 0.3, f'waypoint {i + 1} missed by {d:.2f} m')
+
+
 if __name__ == '__main__':
     unittest.main()

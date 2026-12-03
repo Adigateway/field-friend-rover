@@ -19,6 +19,9 @@ Step 6: driving the whole route: switching between the modes until every alley i
              of a turn off to one side, with an end post or anchor ahead): back to 'approach'
              to reach the alley entry again with A*
   turn       A* through the headland to the next alley's entry, line up with its rows
+  (no rows)  in an alley without rows in view (a gap, or no vineyard at all: a parking lot), it
+             drives along the alley's line by the pose estimate (GPS + odometry) instead of
+             giving up, with the same obstacle stop, until the rows are back or the alley ends
   detour     blocked in an alley: A* around the obstacle inside the alley (tight margins),
              back onto the centre line behind it, then 'alley' again
   exit       skipping a blocked alley: turn round on the spot and follow the rows back out;
@@ -65,6 +68,9 @@ DETOUR = {
 }
 OBSTACLE_DEPTH = 0.6    # m: assumed depth of an obstacle (the LiDAR only sees its front)
 
+# no rows in view: follow the alley's line by the pose estimate (pure pursuit)
+GPS_LANE = {'speed': 0.25, 'lookahead': 1.5, 'max_w': 0.5, 'pivot_angle': 45.0, 'turn_rate': 0.4}
+
 
 class Mission:
     def __init__(self, spec, route, follower_kw=None, turn_kw=None, alleys=None, reapproach_after=4.0,
@@ -99,6 +105,7 @@ class Mission:
         self.odom = None
         self.distance = 0.0           # m driven (odometry)
         self.alleys_done = 0
+        self.rows_both_scans = 0      # scans with both rows seen, in the current alley
         self._cal = None
 
     # ── sensors ───────────────────────────────────────────────────────────────
@@ -137,6 +144,7 @@ class Mission:
 
     def _enter_alley(self, t, how):
         self.follower.reset()
+        self.rows_both_scans = 0
         self.phase = 'alley'
         self._event(t, f'alley {self.legs[self.leg_i]["alley"]} ({self.leg_i + 1}/{len(self.legs)}): '
                        f'following the rows{how}')
@@ -194,7 +202,17 @@ class Mission:
     def _calibrate(self, points, t):
         c = CALIBRATE
         if self.est.heading_known:
-            self.turn = self._new_turn(self.legs[0])
+            leg = self.legs[0]
+            x, y, yaw = self.est.pose()
+            along, lateral, length = alley_position(leg, x, y, self.headland_offset)
+            (ax, ay), (bx, by) = self._xy(leg['from']), self._xy(leg['to'])
+            off = wrap(yaw - math.atan2(by - ay, bx - ax))
+            if (-self.headland_offset - 3.0 <= along <= length - 1.0 and abs(lateral) < 0.8
+                    and abs(off) < math.radians(30)):
+                self._event(t, 'heading known: already on the line of alley 1')
+                self._enter_alley(t, '')
+                return 0.0, 0.0
+            self.turn = self._new_turn(leg)
             self.phase = 'approach'
             self._event(t, 'heading known: driving to alley 1 (A*)')
             return 0.0, 0.0
@@ -232,6 +250,10 @@ class Mission:
         if e is not None and e.seen == 'both' and f.state == 'following' and trusted:
             est.update_rows(self._xy(leg['from']), self._xy(leg['to']), e.offset, e.heading)
         self._row_end_landmark(leg, e, along, row_len)
+        if e is not None and e.seen == 'both':
+            self.rows_both_scans += 1
+        if self._no_rows(f, along, row_len):
+            v, w = self._gps_lane(leg, points, t)
         if (f.state == 'blocked' and along is not None and along < 0.3 and est.heading_known
                 and f.obstacles.blocked_for(t) > self.reapproach_after):
             self.turn = self._new_turn(leg)
@@ -268,6 +290,41 @@ class Mission:
         return 0.0, 0.0
 
     LOST_NEAR_END = 1.0            # m before the row end: losing the rows there means they ended
+    ROW_END_EARLY = 3.0            # m: the LiDAR's "rows ended" further before the known end is not believed
+    def _no_rows(self, f, along, row_len):
+        """Drive by the pose estimate instead of the rows? When nothing row-like is in view, or
+        the 'rows' ended well before where this alley ends (a gap, a line of parked cars)."""
+        if along is None or not (self.est.has_position and self.est.heading_known) or f.state == 'stuck':
+            return False
+        if f.state in ('searching', 'lost', 'gps_lane'):
+            return True
+        if f.state == 'one_side' and self.rows_both_scans < 30:
+            return True             # one "row" but never two (parked cars on one side): not an alley
+        return f.state == 'row_end' and along < row_len - self.ROW_END_EARLY
+
+    def _gps_lane(self, leg, points, t):
+        """No rows in view: pure pursuit along the leg's line (from -> to) with the estimated
+        pose, slower, with the same obstacle stop as the row follower. Sets the follower state
+        to 'gps_lane' (or 'blocked' / 'stuck', so the blocked-alley question still works)."""
+        f, p = self.follower, GPS_LANE
+        x, y, yaw = self.est.pose()
+        (ax, ay), (bx, by) = self._xy(leg['from']), self._xy(leg['to'])
+        n = math.hypot(bx - ax, by - ay)
+        ux, uy = (bx - ax) / n, (by - ay) / n
+        s = (x - ax) * ux + (y - ay) * uy + p['lookahead']
+        tx, ty = ax + s * ux, ay + s * uy
+        alpha = wrap(math.atan2(ty - y, tx - x) - yaw)
+        factor = f.obstacles.update(points, t, math.tan(max(-1.2, min(1.2, alpha))), 0.0)
+        if factor == 0.0:
+            f.state = 'stuck' if f.obstacles.blocked_for(t) > f.p['give_up_after'] else 'blocked'
+            return 0.0, 0.0
+        f.state = 'gps_lane'
+        if abs(alpha) > math.radians(p['pivot_angle']):
+            return 0.0, math.copysign(p['turn_rate'], alpha)
+        v = p['speed'] * factor * max(0.3, math.cos(alpha))
+        w = 2.0 * v * math.sin(alpha) / max(0.5, math.hypot(tx - x, ty - y))
+        return v, max(-p['max_w'], min(p['max_w'], w))
+
     END_POST_TO_LAST_POINT = 1.2   # m: the last row point seen may be a guy-wire anchor beyond the end post
     ROWS_DISAGREE = 1.5            # m: one row "longer" than the other by more = something stands there
 
@@ -403,7 +460,9 @@ class Mission:
         along, _, row_len = alley_position(back, *self.est.pose()[:2], self.headland_offset)
         if e is not None and e.seen == 'both' and f.state == 'following' and 0.5 <= along <= row_len - 0.5:
             self.est.update_rows((ax, ay), (bx, by), e.offset, e.heading)
-        if along >= row_len + 0.8:
+        if self._no_rows(f, along, row_len):
+            v, w = self._gps_lane(back, points, t)
+        if along >= row_len + 0.8 and f.state != 'stuck':
             f.state = 'row_end'
         if f.state in ('lost', 'stuck'):
             return self._fail(t, f'could not get back out of alley {self.exit_leg["alley"]} ({f.state})')

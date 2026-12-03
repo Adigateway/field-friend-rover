@@ -405,7 +405,8 @@ class VineyardMode:
         return {
             'start': 'STARTING',
             'calibrate': 'FINDING THE HEADING (straight, GPS)',
-            'alley': f'ALLEY {alley} ({m.leg_i + 1}/{n}) · {m.follower.state}',
+            'alley': f'ALLEY {alley} ({m.leg_i + 1}/{n}) · ' + (
+                'no rows: following the GPS line' if m.follower.state == 'gps_lane' else m.follower.state),
             'turn': f'TURN → alley {m.legs[min(m.leg_i + 1, n - 1)]["alley"]} (A*) · {m.turn.state if m.turn else ""}',
             'approach': f'TO ALLEY {alley} (A*) · {m.turn.state if m.turn else ""}',
             'detour': f'ALLEY {alley} · GOING AROUND (A*)',

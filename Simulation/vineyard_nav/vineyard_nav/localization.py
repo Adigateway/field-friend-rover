@@ -101,12 +101,19 @@ class PoseEstimator:
             if self.gps_disagree is None and d > self.plain_gps_bound:                # only the part beyond the bound
                 f = (d - self.plain_gps_bound) / d
                 self._shift(f * (gx - x), f * (gy - y), self.plain_gps_gain)
-        self._gps_heading(gx, gy, self.gps_heading_dist if rtk else self.plain_heading_dist)
+        self._gps_heading(gx, gy, self.gps_heading_dist if rtk else self.plain_heading_dist, rtk)
 
-    def _gps_heading(self, gx, gy, needed):
-        """Driving straight: the direction of the GPS track is the heading (only used until a
-        better heading from the rows is available)."""
-        if self.heading_known:
+    ROWS_FRESH = 25         # fixes (5 s): the rows corrected the heading this recently
+    GPS_HEADING_GAIN = 0.5  # share of the RTK track heading error corrected per straight stretch
+    REFINE_DIST = 1.0       # m of straight RTK track for such a correction
+
+    def _gps_heading(self, gx, gy, needed, rtk=True):
+        """Driving straight: the direction of the GPS track is the heading. Before the heading is
+        known it is taken as it is. After that, the rows give a better one; but with no rows
+        for a while (a long headland, or no vineyard at all) the odometry heading drifts with
+        every turn on the spot, so straight stretches of RTK track keep nudging it."""
+        if self.heading_known and not (rtk and (self.fixes_since_rows is None
+                                                or self.fixes_since_rows >= self.ROWS_FRESH)):
             self._straight = None
             return
         ox, oy, oyaw = self.odom
@@ -114,12 +121,20 @@ class PoseEstimator:
         if st is None or abs(wrap(oyaw - st[4])) > math.radians(3):
             self._straight = (gx, gy, ox, oy, oyaw)        # (re)start a straight stretch
             return
+        if self.heading_known:
+            needed = min(needed, self.REFINE_DIST)
         if math.hypot(ox - st[2], oy - st[3]) >= needed:
             track = math.atan2(gy - st[1], gx - st[0])
             moved = math.atan2(oy - st[3], ox - st[2])
             backwards = abs(wrap(moved - oyaw)) > math.pi / 2
-            self._rotate_to(wrap(track + (math.pi if backwards else 0.0)) + wrap(oyaw - moved))
-            self.heading_known = True
+            target = wrap(wrap(track + (math.pi if backwards else 0.0)) + wrap(oyaw - moved))
+            if self.heading_known:
+                yaw = self.pose()[2]
+                self._rotate_to(wrap(yaw + self.GPS_HEADING_GAIN * wrap(target - yaw)))
+                self._straight = (gx, gy, ox, oy, oyaw)       # next stretch starts here
+            else:
+                self._rotate_to(target)
+                self.heading_known = True
 
     def constrain_along(self, alley_from, alley_to, lo, hi):
         """The rows' end, seen by the LiDAR, says the rover is between `lo` and `hi` m along the

@@ -304,6 +304,19 @@ nothing to the motors itself. The rover's mission clock stands still while it is
 what it remembers (the obstacles beside it in the headland, how long it has been blocked)
 does not age during a stop.
 
+**No rows? (testing in a parking lot.)** Record "alleys" the same way: the start and the end
+of each straight lane you want it to drive. Where the LiDAR sees no rows (or only one side, or
+"rows" that end well before the recorded end, like a line of parked cars), the rover does not
+stop with "lost the rows": it drives along the recorded line by GPS + odometry (0.25 m/s, pure
+pursuit), with the same obstacle stop and the same *go around / skip / wait* question. The page
+then shows "no rows: following the GPS line". Where real rows are in view it follows them as
+before. While no rows correct the heading, straight stretches of RTK track keep correcting it
+(otherwise it drifts with every turn on the spot). The "LiDAR half blind" pause only applies in
+an alley where both rows were seen for 3 s. Simulated parking lot (`ParkingLotTest`: three
+20 m lanes 6 m apart, parked cars beside lane 1, a person stepping into lane 2): every lane
+driven, every waypoint passed within 0.11 m, at most 0.17 m off the line, no collisions.
+Leave 6 m or more between lanes, so the turns have room.
+
 **Needs RTK.** The waypoints are the map. With RTK fixed they are 2–5 cm accurate; in RTK float
 they can be half a metre off (the page marks them orange: Undo and add them again once the GPS
 is back to RTK). With plain GPS (1–2 m) the alleys are too far off and the rover cannot find
@@ -314,7 +327,7 @@ continuing at the very end of an alley after a STOP reported "lost the rows" (th
 behind the Mid-70's view); and after a STOP of more than 12 s next to a box in the headland,
 the turn had forgotten the box and touched it while turning on the spot.
 
-Tested in the simulator (`test/test_vineyard_mode.py`, 23 tests): the route from waypoints at
+Tested in the simulator (`test/test_vineyard_mode.py`, 24 tests): the route from waypoints at
 any heading, averaging and the RTK wait, saving / loading / deleting, run / STOP / continue /
 start over, page lost, e-stop, the web API, and whole recorded routes with the Mid-70 on the
 front right corner: driven to the end, STOP at the row end, STOP next to a box in the
