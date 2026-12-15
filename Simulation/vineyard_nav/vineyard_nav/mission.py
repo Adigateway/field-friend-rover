@@ -196,7 +196,8 @@ class Mission:
             self._enter_alley(t, '')
             return 0.0, 0.0
         self.phase = 'calibrate'
-        self._event(t, 'start: finding the heading (driving straight with GPS)')
+        if not self.est.heading_known:
+            self._event(t, 'start: finding the heading (driving straight with GPS)')
         return 0.0, 0.0
 
     def _calibrate(self, points, t):

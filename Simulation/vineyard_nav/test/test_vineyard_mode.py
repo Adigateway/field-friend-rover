@@ -127,6 +127,42 @@ class RecordedRouteTest(unittest.TestCase):
         self.assertEqual(recorded_route.list_routes(d), [])
 
 
+class ReturningRtkTest(unittest.TestCase):
+    """After a long outage without rows the estimate may be metres off; RTK must win again."""
+
+    def est(self, offset):
+        from vineyard_nav.localization import PoseEstimator
+        e = PoseEstimator(LAT0, LON0)
+        e.update_odom(0.0, 0.0, 0.0)
+        e.update_gps(LAT0, LON0, True)
+        e.heading_known = True
+        e.dx += offset                                           # it drifted `offset` m east
+        return e
+
+    def test_agreeing_rtk_fixes_win(self):
+        e = self.est(3.0)
+        for _ in range(9):
+            e.update_gps(LAT0, LON0, True)
+        self.assertAlmostEqual(e.pose()[0], 3.0, places=6)       # still ignored: could be multipath
+        for _ in range(40):
+            e.update_gps(LAT0, LON0, True)
+        self.assertLess(abs(e.pose()[0]), 0.1)
+
+    def test_jumping_fixes_are_still_ignored(self):
+        e = self.est(3.0)
+        for i in range(40):
+            lat, lon = to_latlon(3.0 + 4.0 * (-1) ** i, 0.0, LAT0, LON0)  # 4 m off, jumping side to side
+            e.update_gps(lat, lon, True)
+        self.assertAlmostEqual(e.pose()[0], 3.0, places=6)
+
+    def test_not_while_the_rows_correct_it(self):
+        e = self.est(3.0)
+        for _ in range(40):
+            e.fixes_since_rows = 0                               # rows seen every fix (in an alley)
+            e.update_gps(LAT0, LON0, True)
+        self.assertAlmostEqual(e.pose()[0], 3.0, places=6)
+
+
 class Feed:
     """Sensors for VineyardMode without a simulator: a rover standing (or moving) at (x, y)."""
 
@@ -240,6 +276,36 @@ class VineyardModeTest(unittest.TestCase):
         self.assertTrue(ok, msg)
         f.run(0.3)
         self.assertEqual(m.state, 'running')
+
+    def test_run_needs_rtk_only_at_the_start(self):
+        m = self.mode()
+        f = Feed(m)
+        f.run(11.0, quality='single')
+        self.recorded(m, f)
+        ok, msg = m.run(f.t)
+        self.assertFalse(ok)
+        self.assertIn('RTK', msg)
+        f.run(0.5, quality='rtk_float')                          # float is good enough to start
+        self.assertTrue(m.run(f.t)[0], m.message)
+        f.run(2.0, quality='single')                             # a later outage does not stop it
+        self.assertEqual(m.state, 'running')
+
+    def test_heading_from_the_drive_to_the_start(self):
+        """Driving 3 m straight (by hand) to the start gives the mission its heading at once."""
+        m = self.mode()
+        f = Feed(m, 1.1, -4.0)
+        f.run(1.0)
+        self.recorded(m, f)
+        for _ in range(60):                                      # 3 m north at 0.5 m/s
+            f.y += 0.05
+            f.odom[0] += 0.05                                    # odometry: its own frame, x ahead
+            f.step()
+        self.assertTrue(m.run(f.t)[0])
+        f.run(0.3)
+        mi = m.runner.mission
+        self.assertTrue(mi.est.heading_known)
+        self.assertIn('heading known from the drive to the start', [e for _, e in mi.log])
+        self.assertAlmostEqual(math.degrees(mi.est.pose()[2]), 90.0, delta=3.0)
 
     def test_stop_and_lost_page_pause_and_run_continues(self):
         m = self.mode()
@@ -517,6 +583,25 @@ class ParkingLotTest(RecordedRouteInSimTest):
         sim.x, sim.y, sim.yaw = start
         for _ in range(30):
             self.tick()
+
+    def test_no_blind_heading_drive_after_driving_to_the_start(self):
+        """The operator drives the last 5 m to the start by hand: the route starts without the
+        straight 'finding the heading' drive."""
+        self.record()
+        m, sim = self.mode, self.sim
+        sim.x, sim.y, sim.yaw = 0.0, -6.0, math.pi / 2
+        while sim.y < -1.0:                                      # by hand, straight north
+            sim.set_cmd(0.25, 0.0, 'keyboard')
+            self.tick()
+        for _ in range(50):
+            sim.set_cmd(0.0, 0.0, 'keyboard')
+            self.tick()
+        self.assertTrue(m.run(sim.t)[0], m.message)
+        self.drive()
+        self.check_done()
+        log = [e for _, e in m.runner.mission.log]
+        self.assertIn('heading known from the drive to the start', log)
+        self.assertNotIn('start: finding the heading (driving straight with GPS)', log)
 
     def test_drives_every_lane_without_rows(self):
         self.record()

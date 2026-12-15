@@ -291,6 +291,8 @@ runs unchanged (it only got a `route=` argument):
    alleys as they will be driven.
 2. **Save** it under a name; **Load** / **Delete** saved routes in the list below.
 3. **Drive back to waypoint 1** by hand, facing down alley 1 (the page shows how far it is).
+   Drive the last few metres straight: that drive gives the rover its heading, so it does not
+   have to drive straight ahead blind to find it after Run navigation.
 4. **Run navigation.** The rover drives the route like in the simulator: it lines up with
    alley 1 (or drives there with A* first), follows the rows, turns with A* at the ends. When
    it is blocked in an alley, the page asks: **Go around (A\*)**, **Skip this alley** or
@@ -322,12 +324,23 @@ they can be half a metre off (the page marks them orange: Undo and add them agai
 is back to RTK). With plain GPS (1–2 m) the alleys are too far off and the rover cannot find
 alley 1. Stand where the GPS is good: at the alley ends, not under the canopy.
 
+**RTK during the run.** RTK is only required when **Run navigation** is pressed (fixed or float
+in the last 10 s), so the start position is known. Outages later on are normal: in the alleys
+the rows and the odometry carry it, and the lane end is reached by distance along the lane, so
+a waypoint is never driven back to. After a long outage without rows the estimate can drift more
+than 1.5 m; RTK fixes that far off are first taken for GPS errors (multipath), but once 10 in a
+row (2 s) agree with each other, and no rows corrected the position in the last 5 s, the GPS is
+believed again and the estimate blends back to it. A straight stretch of GPS track only gives a
+heading if the GPS moved as far as the wheels did (a jump in between spoils it otherwise).
+(Changed 15 Dec after the first parking-lot test, where the rover drove straight past waypoint 2
+with poor GPS: it had been driving straight ahead to find its heading.)
+
 Found while building it, and fixed in the mission (they also apply to the vineyard file):
 continuing at the very end of an alley after a STOP reported "lost the rows" (the rows were
 behind the Mid-70's view); and after a STOP of more than 12 s next to a box in the headland,
 the turn had forgotten the box and touched it while turning on the spot.
 
-Tested in the simulator (`test/test_vineyard_mode.py`, 24 tests): the route from waypoints at
+Tested in the simulator (`test/test_vineyard_mode.py`, 30 tests): the route from waypoints at
 any heading, averaging and the RTK wait, saving / loading / deleting, run / STOP / continue /
 start over, page lost, e-stop, the web API, and whole recorded routes with the Mid-70 on the
 front right corner: driven to the end, STOP at the row end, STOP next to a box in the

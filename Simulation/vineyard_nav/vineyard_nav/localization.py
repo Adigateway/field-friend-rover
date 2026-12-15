@@ -44,6 +44,8 @@ class PoseEstimator:
         self.has_position = False
         self.heading_known = False
         self._straight = None                 # (gps x, y, odom x, y, yaw) at the start of a straight
+        self._rejected = []                   # offsets (gps - estimate) of RTK fixes rejected in a row
+        self._regaining = False               # those agreed: following RTK back in
 
     # ── the current estimate ──────────────────────────────────────────────────
     def pose(self):
@@ -89,12 +91,18 @@ class PoseEstimator:
             # Plausibility check: once the heading is known, odometry + rows don't jump. An RTK
             # fix far from them is wrong (multipath, a wrong base station), not the rover.
             d = math.hypot(gx - x, gy - y)
-            if self.heading_known and d > self.rtk_gate:
+            if self.heading_known and d > self.rtk_gate and not self._regaining:
                 self.gps_disagree = d
-                return
+                if not self._rtk_agrees(gx - x, gy - y):
+                    return
+                self._regaining = True                    # the estimate drifted, not the GPS
+            elif d <= self.rtk_gate:
+                self._regaining = False
+                self._rejected = []
             self.gps_disagree = None
             self._shift(gx - x, gy - y, self.gps_gain)
         else:
+            self._rejected = []
             d = math.hypot(gx - x, gy - y)
             rows_recent = self.fixes_since_rows is not None and self.fixes_since_rows < self.bound_after_fixes
             self.gps_disagree = d if rows_recent and d > self.plain_gps_bound else None
@@ -102,6 +110,25 @@ class PoseEstimator:
                 f = (d - self.plain_gps_bound) / d
                 self._shift(f * (gx - x), f * (gy - y), self.plain_gps_gain)
         self._gps_heading(gx, gy, self.gps_heading_dist if rtk else self.plain_heading_dist, rtk)
+
+    REGAIN_FIXES = 10       # RTK fixes in a row (2 s) that must agree before a far-off RTK is believed
+    REGAIN_SPREAD = 0.3     # m: ... all within this of their mean offset
+
+    def _rtk_agrees(self, ox, oy):
+        """An RTK fix far from the estimate is normally a GPS error (multipath, a wrong base
+        station) and ignored. But after a long outage without rows the estimate itself can have
+        drifted that far: then the RTK fixes keep agreeing with each other. 10 in a row within
+        0.3 m of the same offset, and no rows correcting the position recently, means the GPS is
+        right: True, and it follows the GPS back in (smoothly, gps_gain per fix)."""
+        r = self._rejected
+        r.append((ox, oy))
+        del r[:-self.REGAIN_FIXES]
+        if len(r) < self.REGAIN_FIXES:
+            return False
+        if self.fixes_since_rows is not None and self.fixes_since_rows < self.ROWS_FRESH:
+            return False                                  # the rows know better
+        mx, my = sum(o[0] for o in r) / len(r), sum(o[1] for o in r) / len(r)
+        return all(math.hypot(o[0] - mx, o[1] - my) <= self.REGAIN_SPREAD for o in r)
 
     ROWS_FRESH = 25         # fixes (5 s): the rows corrected the heading this recently
     GPS_HEADING_GAIN = 0.5  # share of the RTK track heading error corrected per straight stretch
@@ -123,7 +150,13 @@ class PoseEstimator:
             return
         if self.heading_known:
             needed = min(needed, self.REFINE_DIST)
-        if math.hypot(ox - st[2], oy - st[3]) >= needed:
+        odo_dist = math.hypot(ox - st[2], oy - st[3])
+        if odo_dist >= needed:
+            gps_dist = math.hypot(gx - st[0], gy - st[1])
+            if abs(gps_dist - odo_dist) > max(0.5, 0.3 * odo_dist):
+                # the GPS did not move like the wheels (a jump, multipath): not a usable track
+                self._straight = (gx, gy, ox, oy, oyaw)
+                return
             track = math.atan2(gy - st[1], gx - st[0])
             moved = math.atan2(oy - st[3], ox - st[2])
             backwards = abs(wrap(moved - oyaw)) > math.pi / 2

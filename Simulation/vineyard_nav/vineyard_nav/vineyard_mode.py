@@ -40,6 +40,8 @@ DEFAULTS = {
     'heartbeat_timeout': 1.0,   # s without the page polling: pause
     'estop_timeout': 1.0,       # s without an e-stop message: pause / refuse to run
     'start_timeout': 1.0,       # s: GPS, LiDAR and odometry must be this fresh to run
+    'start_rtk_age': 10.0,      # s: Run needs an RTK fix (fixed or float) this recent; later outages are fine
+    'history': 120.0,           # s of odometry + GPS from before Run (the drive back) given to the mission
     'alley_width': 2.2,         # m, see recorded_route
     'headland_offset': 2.0,
     'detour': 'ask',            # blocked in an alley: 'ask' the operator, 'auto' or 'off'
@@ -76,6 +78,8 @@ class VineyardMode:
         self.cmd = (0.0, 0.0)
         self._gps_heading = None           # (yaw, t) from the GPS track while recording
         self._t_rtk_fixed = None           # when the last RTK fixed fix came
+        self._t_rtk = None                 # when the last RTK fix (fixed or float) came
+        self.history = deque()             # (t, 'o', x, y, yaw) / (t, 'g', lat, lon, rtk) before Run
 
     # ── recording ─────────────────────────────────────────────────────────────
     @property
@@ -238,7 +242,8 @@ class VineyardMode:
             self.message = 'cannot run: ' + (self.plan_error or 'record at least one alley (2 waypoints)')
             return False, self.message
         spec, route = self.plan
-        self.runner = MissionRunner(spec, route=route, detour=self.p['detour'], **self.runner_kw)
+        self.runner = MissionRunner(spec, route=route, detour=self.p['detour'],
+                                    history=[e[1:] for e in self.history], **self.runner_kw)
         if self.odom is not None:
             self.runner.on_odom(*self.odom, self.t_odom)
         ok, msg = self.runner.start()
@@ -285,6 +290,9 @@ class VineyardMode:
             limit = p['start_timeout']
             if self.gps is None or t - self.gps[3] > limit:
                 return 'no GPS fix'
+            # where it starts must be known well; outages later on are bridged by the rows / odometry
+            if self._t_rtk is None or t - self._t_rtk > p['start_rtk_age']:
+                return f'no RTK (fixed or float) in the last {p["start_rtk_age"]:.0f} s: wait for RTK'
             if self.t_scan is None or t - self.t_scan > limit:
                 return 'no LiDAR scan'
             if self.t_odom is None or t - self.t_odom > limit:
@@ -301,6 +309,9 @@ class VineyardMode:
         self.gps = (lat, lon, quality, t)
         if quality == 'rtk_fixed':
             self._t_rtk_fixed = t
+        if quality in ('rtk_fixed', 'rtk_float'):
+            self._t_rtk = t
+        self._remember(t, ('g', lat, lon, quality == 'rtk_fixed'))
         if self.origin is None:
             self.origin = (lat, lon)
         if not self.track or math.hypot(*to_local(lat, lon, *self.track[-1])) > 0.1:
@@ -323,8 +334,20 @@ class VineyardMode:
                 self._gps_heading = (math.atan2(dy, dx), t)
                 return
 
+    def _remember(self, t, event):
+        """Keep the last `history` s of odometry and GPS while no route runs: the drive back to the
+        start then already gives the mission its heading, so it need not drive straight blind to
+        find it."""
+        if self.navigating:
+            return
+        h = self.history
+        h.append((t,) + event)
+        while h and t - h[0][0] > self.p['history']:
+            h.popleft()
+
     def on_odom(self, x, y, yaw, t):
         self.odom, self.t_odom, self.t = (x, y, yaw), t, t
+        self._remember(t, ('o', x, y, yaw))
         if self.runner is not None:
             self.runner.on_odom(x, y, yaw, t)
         if self.averaging is not None:

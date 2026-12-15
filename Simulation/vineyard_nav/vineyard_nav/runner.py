@@ -24,6 +24,7 @@ only goes on after an explicit resume().
 import math
 
 from vineyard_nav.geo import to_local
+from vineyard_nav.localization import PoseEstimator
 from vineyard_nav.mission import Mission
 from vineyard_nav.route import alley_position, plan_route
 
@@ -31,10 +32,14 @@ from vineyard_nav.route import alley_position, plan_route
 class MissionRunner:
     def __init__(self, spec, alleys=None, include_outer=False, sensor_timeout=0.5,
                  follower_kw=None, turn_kw=None, detour='ask', stall_time=3.0, gps_timeout=3.0,
-                 route=None):
+                 route=None, history=None):
         """route: drive this route as it is (e.g. recorded_route.build) instead of planning one
-        from the vineyard file and the first GPS fix."""
+        from the vineyard file and the first GPS fix.
+        history: odometry and GPS from before the start, [('o', x, y, yaw) | ('g', lat, lon, rtk)],
+        oldest first (e.g. the operator driving it back to the start). They are played into the
+        pose estimator first, so a straight stretch of that drive already gives the heading."""
         self.spec = spec
+        self.history = history or []
         self.fixed_route = route
         self.alleys = alleys
         self.include_outer = include_outer
@@ -148,6 +153,14 @@ class MissionRunner:
                 self.route = plan_route(self.spec, start=start, include_outer=self.include_outer)
             self.mission = Mission(self.spec, self.route, self.follower_kw, self.turn_kw, self.alleys,
                                    detour=self.detour)
+            if self.history:
+                o = self.spec['origin']
+                est = PoseEstimator(o['lat'], o['lon'])
+                for kind, a, b, c in self.history:
+                    est.update_odom(a, b, c) if kind == 'o' else est.update_gps(a, b, c)
+                if est.heading_known:          # otherwise start fresh: a position without heading lags
+                    self.mission.est = est
+                    self.mission._event(self.mission_time(t), 'heading known from the drive to the start')
             self.mission.on_odom(*self.odom)
             self.state = 'running'
         if self.mission:
